@@ -32,6 +32,8 @@ FILES = [
     ("static/pc/hot.html", "static/pc/hot.html"),
     ("static/pc/post.html", "static/pc/post.html"),
     ("static/pc/pc.css", "static/pc/pc.css"),
+    ("static/pc/pc-study.css", "static/pc/pc-study.css"),
+    ("static/pc/img/brand-wordmark.png", "static/pc/img/brand-wordmark.png"),
     ("static/pc/pc-profile.js", "static/pc/pc-profile.js"),
     ("static/pc/kanshan-pet.css", "static/pc/kanshan-pet.css"),
     ("static/pc/kanshan-pet-v5.js", "static/pc/kanshan-pet-v5.js"),

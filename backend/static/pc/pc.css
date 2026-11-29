@@ -26,8 +26,8 @@ body.pc-mode,body.pc-hot-mode,body.pc-me-mode{
 }
 .pc-brand{display:flex; align-items:center; gap:10px; padding:0 6px 8px;}
 .pc-logo{
-  width:34px; height:34px; border-radius:11px; background:var(--pc-ink); color:#fff;
-  display:flex; align-items:center; justify-content:center; font-size:17px; font-weight:700; flex:0 0 auto;
+  width:34px; height:34px; border-radius:8px; background:transparent; color:#fff;
+  display:block; flex:0 0 auto; object-fit:contain;
 }
 .pc-brand-copy b{display:block; font-size:16px; letter-spacing:.02em; font-weight:650;}
 .pc-brand-copy span{display:block; font-size:11px; color:var(--pc-muted); margin-top:2px;}
