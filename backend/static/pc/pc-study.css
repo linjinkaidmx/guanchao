@@ -164,8 +164,8 @@ body.pc-mode .pc-scroll-paw{
   border-radius:54% 54% 44% 44%!important; background:#20201F!important;
   box-shadow:0 2px 5px rgba(20,20,20,.20)!important; pointer-events:none!important;
 }
-body.pc-mode .pc-scroll-paw.left{left:-6px!important;bottom:31%!important;transform:rotate(12deg)!important;}
-body.pc-mode .pc-scroll-paw.right{right:-6px!important;bottom:37%!important;transform:rotate(-12deg)!important;}
+body.pc-mode .pc-scroll-paw.left{left:-6px!important;top:33%!important;bottom:auto!important;transform:rotate(12deg)!important;}
+body.pc-mode .pc-scroll-paw.right{right:-6px!important;top:27%!important;bottom:auto!important;transform:rotate(-12deg)!important;}
 body.pc-mode .pc-scroll-foot{
   position:relative!important; z-index:4!important; flex:0 0 auto!important;
   display:flex!important; align-items:center!important; justify-content:space-between!important; gap:8px!important;
@@ -477,9 +477,11 @@ body.pc-mode .pc-rail{
   grid-column:3!important; grid-row:2!important;
   order:0!important; height:auto!important; min-height:0!important;
   padding:0!important; overflow:hidden!important;
-  background:linear-gradient(180deg,#F7F1E6 0%,#EFE6D7 100%)!important;
-  border-left:1px solid rgba(93,72,46,.12)!important;
+  background:transparent!important;
+  border-left:0!important;
+  box-shadow:none!important;
 }
+body.pc-mode .pc-rail-idle{display:none!important;}
 body.pc-mode .pc-rail-idle{
   position:relative!important; inset:auto!important; height:100%!important;
   padding:22px 18px 18px!important; box-sizing:border-box!important;
@@ -569,6 +571,10 @@ body.pc-mode #hotScroll .hot-rig,
 body.pc-mode #storyReader .reader-rig{max-width:372px!important;}
 body.pc-mode #hotScroll .hot-fox{width:min(80%,320px)!important;}
 body.pc-mode #storyReader .reader-fox{width:min(86%,330px)!important;}
+body.pc-mode #storyReader .reader-paw.left{left:-7px!important;top:33%!important;bottom:auto!important;}
+body.pc-mode #storyReader .reader-paw.right{right:-7px!important;top:27%!important;bottom:auto!important;}
+body.pc-mode #hotScroll .hot-paw.left{top:33%!important;bottom:auto!important;}
+body.pc-mode #hotScroll .hot-paw.right{top:27%!important;bottom:auto!important;}
 body.pc-mode .pc-panel-close{top:12px!important;right:12px!important;}
 
 /* 中等屏幕收窄，避免三栏挤爆 */
@@ -631,3 +637,5 @@ body.pc-mode .pc-hot .pc-hot-item .heat{
 body.pc-mode .pc-hot .pc-hot-item .meta em{font-style:normal!important; color:#AD9271!important;}
 body.pc-mode .pc-hot .pc-hot-item .a{padding-top:2px!important; color:#B99E7C!important; font-size:14px!important; line-height:1!important;}
 body.pc-mode .pc-hot .pc-hot-item:last-child{border-bottom:0!important;}
+
+body.pc-mode .pc-rail-idle{display:none!important;}

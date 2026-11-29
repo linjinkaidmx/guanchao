@@ -349,6 +349,10 @@ def analysis(post):
             cached = db.get_comment_view(pid, chash)
             if cached and cached.get("views"):
                 cached.setdefault("demo_sample", cached.get("view_source") == "seed")
+                if cached.get("demo_sample"):
+                    for view in cached["views"]:
+                        if isinstance(view, dict):
+                            view.setdefault("source", "seed")
                 return cached
         except Exception:
             pass
