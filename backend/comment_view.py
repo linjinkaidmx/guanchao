@@ -205,7 +205,7 @@ def _seed_views(post, comments):
     views = []
     for s in seed.get("stances") or []:
         sid = str(s.get("id") or "")
-        views.append(_view(
+        view = _view(
             sid,
             s.get("label") or "一种说法",
             s.get("one_line") or "",
@@ -213,12 +213,15 @@ def _seed_views(post, comments):
             s.get("evidence") or "",
             s.get("blindspot") or "",
             by_side.get(sid) or [],
-        ))
+        )
+        view["source"] = "seed"
+        views.append(view)
     return {
         "views": views or None,
         "focus": seed.get("focus") or "",
         "essence": seed.get("essence") or "",
         "boundary": seed.get("boundary") or "",
+        "demo_sample": True,
     }
 
 
@@ -345,6 +348,7 @@ def analysis(post):
             import db
             cached = db.get_comment_view(pid, chash)
             if cached and cached.get("views"):
+                cached.setdefault("demo_sample", cached.get("view_source") == "seed")
                 return cached
         except Exception:
             pass
@@ -383,6 +387,8 @@ def analysis(post):
         "views": views,
         "stances": views,
         "view_source": view_source,
+        # A2：人工校验样片必须自报身份，下游（前端/coach）不能把它当本帖真实评论聚类
+        "demo_sample": bool(seed),
         "coverage": {
             "sample_n": len(comments),
             "labeled_n": labeled_n,

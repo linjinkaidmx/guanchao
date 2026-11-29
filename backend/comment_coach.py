@@ -556,12 +556,16 @@ def turn(state, text, skill=""):
     prompt = (
         "帖子资料：\n%s\n\n评论分析：\n%s\n\n之前的对话：\n%s\n\n用户刚说：%s\n\n"
         "用户回答的是上一条「%s」阶段的问题；本轮请执行「%s」阶段，"
-        "并判断 position/stance_id。next_stage 由系统决定，不要跳阶段。"
+        "并判断 position/stance_id。next_stage 由系统决定，不要跳阶段。\n"
+        "系统关键词提示（只作核对，判断不准就以你的判断为准）：position=%s，stance_id=%s"
         % (_post_brief({"title": state.get("post_title"), "summary": analysis.get("summary")}),
-           _analysis_brief(analysis), _history_text(state), text, stage, exec_stage)
+           _analysis_brief(analysis), _history_text(state), text, stage, exec_stage,
+           guessed_position, guessed_id or "无")
     )
     reply = ""
+    # C2：正则只作提示，模型明确给出的 position 才算数；模型没给才回落正则并标 rule
     position = guessed_position
+    position_source = "rule"
     stance_id = guessed_id or state.get("stance_id") or ""
     try:
         raw = service.chat_text(
@@ -579,10 +583,12 @@ def turn(state, text, skill=""):
                 p = str(delta.get("position") or "").strip()
                 if p in ("side", "none", "unknown"):
                     position = p
+                    position_source = "model"
                 sid = str(delta.get("stance_id") or "").strip()
                 if sid and _view_by_id(analysis, sid):
                     stance_id = sid
                     position = "side"
+                    position_source = "model"
                 for key in ("user_view", "other_view", "self_view", "event_root", "answer"):
                     value = _txt(delta.get(key), 180)
                     if value:
@@ -609,6 +615,7 @@ def turn(state, text, skill=""):
     reply = _txt(reply, _REPLY_LIMIT.get(exec_stage, 360))
 
     state["position"] = position
+    state["position_source"] = position_source
     state["stance_id"] = stance_id
     state["side"] = stance_id
     state["stage"] = exec_stage

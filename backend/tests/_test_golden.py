@@ -127,12 +127,15 @@ class CommentViewContractTest(unittest.TestCase):
         self.assertGreaterEqual(len(views), 2, "seed 观点少于 2 面，辩论无法对冲")
 
     def test_seed_sample_marks_source(self):
-        """A2 回归：seed 必须自报来源，前端/coach 不能把它当真实评论。"""
+        """A2 回归：seed 必须自报来源，下游不能把它当真实评论聚类。"""
         import comment_view
-        seed = comment_view._seed_for({"title": "割断高空作业工人安全绳"}) or {}
-        if not seed.get("demo_sample"):
-            self.skipTest("demo_sample 标记尚未引入（A2 未修）")
-        self.assertTrue(seed.get("demo_sample"))
+        seed = comment_view._seed_views(
+            {"title": "割断高空作业工人安全绳"},
+            [{"text": "这种就该按故意杀人未遂重判", "likes": 3},
+             {"text": "估计又是拘留赔钱了事", "likes": 2}])
+        self.assertTrue(seed and seed.get("demo_sample"))
+        self.assertTrue(seed.get("views"))
+        self.assertEqual(seed["views"][0].get("source"), "seed")
 
 
 class PostTalkContractTest(unittest.TestCase):
