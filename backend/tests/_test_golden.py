@@ -154,6 +154,14 @@ class PostTalkContractTest(unittest.TestCase):
         if src is None:
             self.skipTest("core_question_source 尚未引入（B1 未修）")
 
+    def test_keep_one_question_post_talk(self):
+        """C1 回归：读帖共思的多问号回复应修剪，不该整条换模板。"""
+        import post_talk
+        out = post_talk._keep_one_question(
+            "这一步你说得对，但代价被转移了。那你觉得最后该谁承担？还有别的可能吗？", 260)
+        self.assertLessEqual(out.count("？") + out.count("?"), 1, out)
+        self.assertIn("代价被转移了", out, "修剪把主判断句删了")
+
 
 class CommentCoachContractTest(unittest.TestCase):
     """评论教练：立场判别正则仍能命中典型表述。"""

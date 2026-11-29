@@ -93,6 +93,47 @@ def _txt(value, limit=300):
     return text[:limit]
 
 
+def _skill_text(value, limit=9000):
+    """Skill 原文注入 prompt：只截长度，保留换行/缩进/表格/JSON 示例。
+
+    _txt 会把所有空白压成单空格，SKILL.md 的小节结构、表格、代码块全部丢失，
+    模型只能读到一坨连续文字，等于把行为说明书压成了流水账。
+    """
+    text = str(value or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    pos = cut.rfind("\n\n")
+    if pos >= int(limit * 0.75):
+        return cut[:pos].rstrip()
+    pos = cut.rfind("\n")
+    if pos >= int(limit * 0.9):
+        return cut[:pos].rstrip()
+    return cut.rstrip()
+
+
+def _question_count(text):
+    return (text or "").count("？") + (text or "").count("?")
+
+
+def _keep_one_question(reply, limit=260):
+    """非收束轮只留一个问句：多问号不再整条打回模板。
+
+    原逻辑是「出现第二个问号就整条替换成 fallback」，模型最自然的
+    「先说一句判断，再抛一个反问」全被误杀，回复因此退化成套模板。
+    这里按句切分：保留第一个问句，删掉其后的问句，非问句（结论、让步）照留。
+    """
+    text = _txt(reply, limit + 80)
+    if _question_count(text) <= 1:
+        return text[:limit]
+    pos = min([i for i in (text.find("？"), text.find("?")) if i >= 0] or [len(text)])
+    head = text[:pos + 1]
+    tail = text[pos + 1:]
+    keep = "".join(p for p in re.split(r"(?<=[。！？!?])", tail)
+                   if p and "？" not in p and "?" not in p)
+    return (head + keep).strip()[:limit]
+
+
 def _sentence_cut(text, limit=60):
     s = _txt(text, limit + 12)
     if len(s) <= limit:
@@ -227,7 +268,7 @@ def _start_system(skill):
         "3. 只给 1—3 方立场，不一次倒完所有证据；\n"
         "4. 总问题必须贯穿后面所有讨论，不能是中途可以换掉的泛问；\n"
         "5. 如果类型是 summary，第一句必须说明「我这边只读到摘要」。\n\n"
-        "【产品 Skill】\n" + _txt(skill, 9000)
+        "【产品 Skill】\n" + _skill_text(skill, 9000)
     )
 
 
@@ -454,7 +495,7 @@ def _turn_system(skill, stage, state, allowed):
         "【产品 Skill】\n" % (
             stage, _stage_task(stage), _txt((state or {}).get("core_question"), 110),
             " / ".join(allowed), _agent_state(state))
-        + _txt(skill, 9000)
+        + _skill_text(skill, 9000)
     )
 
 
@@ -556,8 +597,11 @@ def turn(state, text, skill=""):
     if not reply:
         reply = fallback
     # 非收束轮最多一个问句；收束轮必须给出答案，不能只留问题。
-    if exec_stage != "close" and (reply.count("？") + reply.count("?")) > 1:
-        reply = fallback
+    # 先修剪（保留主判断句 + 一个问句），只有修剪后仍不合格才回落模板。
+    if exec_stage != "close" and _question_count(reply) > 1:
+        reply = _keep_one_question(reply, _REPLY_LIMIT.get(exec_stage, 300))
+        if _question_count(reply) > 1:
+            reply = fallback
     if exec_stage == "close" and not re.search(r"(答案是|我的答案|回到开头|回到.*问题)", reply):
         reply = _fallback_close(state, text)
     if position == "none":

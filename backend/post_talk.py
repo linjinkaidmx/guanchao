@@ -63,6 +63,26 @@ def _txt(value, limit=300):
     return text[:limit]
 
 
+def _question_count(text):
+    return (text or "").count("？") + (text or "").count("?")
+
+
+def _keep_one_question(reply, limit=260):
+    """非收束轮只留一个问句：多问号不再整条打回 fallback。
+
+    保留第一个问句，删掉其后的问句，非问句（结论、让步、观察）照留。
+    """
+    text = _txt(reply, limit + 80)
+    if _question_count(text) <= 1:
+        return text[:limit]
+    pos = min([i for i in (text.find("？"), text.find("?")) if i >= 0] or [len(text)])
+    head = text[:pos + 1]
+    tail = text[pos + 1:]
+    keep = "".join(p for p in re.split(r"(?<=[。！？!?])", tail)
+                   if p and "？" not in p and "?" not in p)
+    return (head + keep).strip()[:limit]
+
+
 def _sentence_cut(text, limit=60):
     s = _txt(text, limit + 12)
     if len(s) <= limit:
@@ -623,8 +643,10 @@ def turn(state, text, post, skill=""):
         log.exception("post talk turn failed")
     if not reply:
         reply = fallback
-    if exec_stage != "close" and (reply.count("？") + reply.count("?")) > 1:
-        reply = fallback
+    if exec_stage != "close" and _question_count(reply) > 1:
+        reply = _keep_one_question(reply, 260)
+        if _question_count(reply) > 1:
+            reply = fallback
     if exec_stage == "close" and not re.search(r"(答案是|我的答案|回到开头|回到.*问题)", reply):
         reply = _close_reply(state, text, post)
 
