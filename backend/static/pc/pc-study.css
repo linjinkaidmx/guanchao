@@ -642,3 +642,148 @@ body.pc-mode .pc-rail-idle{display:none!important;}
 
 body.pc-mode .pc-rail::before,
 body.pc-mode .pc-rail::after{display:none!important;}
+
+/* 左书页 · 思考档案：做成目录页，不做卡片列表 */
+body.pc-mode .pc-book-left.pc-thoughts{
+  padding:0!important;
+  display:flex!important;
+  flex-direction:column!important;
+  overflow:hidden!important;
+}
+body.pc-mode .pc-thoughts .pc-thought-head{
+  position:relative!important; z-index:2!important;
+  flex:0 0 auto!important;
+  padding:38px 30px 0 40px!important;
+}
+body.pc-mode .pc-thoughts .pc-book-kicker{
+  margin-bottom:13px!important;
+  font-size:10px!important; letter-spacing:.18em!important;
+  color:#B06A4B!important;
+}
+body.pc-mode .pc-thoughts h2{
+  display:flex!important; align-items:baseline!important; gap:9px!important;
+  margin:0 0 10px!important;
+  font-family:"Songti SC","STSong","SimSun",serif!important;
+  font-size:30px!important; line-height:1.12!important; font-weight:700!important;
+  letter-spacing:.03em!important; color:#33291F!important;
+}
+body.pc-mode .pc-thoughts h2 .pc-thought-count{
+  font-family:"PingFang SC","Microsoft YaHei",sans-serif!important;
+  font-size:10.5px!important; font-weight:500!important; letter-spacing:.04em!important;
+  color:#A38D74!important;
+}
+body.pc-mode .pc-thoughts .pc-thought-sub{
+  margin:0!important;
+  font-family:"Songti SC","STSong","SimSun",serif!important;
+  font-size:12.5px!important; line-height:1.7!important; color:#8D7A65!important;
+}
+body.pc-mode .pc-thoughts .pc-thought-list{
+  position:relative!important; z-index:2!important;
+  flex:1 1 auto!important; min-height:0!important;
+  margin:23px 0 0!important;
+  padding:0 16px 8px 40px!important;
+  overflow-y:auto!important; overflow-x:hidden!important;
+  scrollbar-width:thin!important;
+  scrollbar-color:rgba(160,128,92,.35) transparent!important;
+}
+body.pc-mode .pc-thoughts .pc-thought-list::-webkit-scrollbar{width:4px!important;}
+body.pc-mode .pc-thoughts .pc-thought-list::-webkit-scrollbar-thumb{
+  background:rgba(160,128,92,.35)!important; border-radius:4px!important;
+}
+body.pc-mode .pc-thought-day{
+  position:relative!important;
+  margin:16px 0 5px!important;
+  font-size:9.5px!important; line-height:1.5!important;
+  letter-spacing:.16em!important; color:#9E8870!important;
+}
+body.pc-mode .pc-thought-day:first-child{margin-top:0!important;}
+body.pc-mode .pc-thought-item{
+  position:relative!important;
+  display:block!important; width:100%!important;
+  margin:0!important; padding:12px 13px 12px 11px!important;
+  border:0!important; border-bottom:1px solid rgba(112,82,48,.12)!important;
+  border-radius:0!important; background:transparent!important;
+  text-align:left!important; color:inherit!important; cursor:pointer!important;
+  transition:background .16s ease, box-shadow .16s ease!important;
+}
+body.pc-mode .pc-thought-item:hover{background:rgba(255,255,255,.42)!important;}
+body.pc-mode .pc-thought-item.is-active{
+  background:rgba(198,106,70,.055)!important;
+  box-shadow:inset 2px 0 0 rgba(198,106,70,.74)!important;
+}
+body.pc-mode .pc-thought-item .pc-thought-title{
+  display:flex!important; align-items:baseline!important; gap:7px!important;
+  font-family:"Songti SC","STSong","SimSun",serif!important;
+  font-size:20px!important; line-height:1.28!important; font-weight:700!important;
+  letter-spacing:.02em!important; color:#30261D!important;
+}
+body.pc-mode .pc-thought-item.is-active .pc-thought-title{color:#A95E40!important;}
+body.pc-mode .pc-thought-item .pc-thought-repeat{
+  flex:0 0 auto!important;
+  font-family:"PingFang SC","Microsoft YaHei",sans-serif!important;
+  font-size:8.5px!important; font-weight:500!important; letter-spacing:.02em!important;
+  color:#A97551!important; background:rgba(198,106,70,.10)!important;
+  border-radius:3px!important; padding:1px 4px!important;
+}
+body.pc-mode .pc-thought-item .pc-thought-q{
+  display:-webkit-box!important; -webkit-line-clamp:1!important; -webkit-box-orient:vertical!important;
+  overflow:hidden!important;
+  margin-top:5px!important;
+  font-family:"Songti SC","STSong","SimSun",serif!important;
+  font-size:12px!important; line-height:1.65!important; color:#6E5C49!important;
+}
+body.pc-mode .pc-thought-item .pc-thought-meta{
+  display:flex!important; align-items:center!important; gap:7px!important;
+  margin-top:6px!important;
+  font-family:"PingFang SC","Microsoft YaHei",sans-serif!important;
+  font-size:9.5px!important; line-height:1.4!important; color:#A18C76!important;
+  font-variant-numeric:tabular-nums!important;
+}
+body.pc-mode .pc-thought-item .pc-thought-meta time{margin-left:auto!important; color:#A9957E!important;}
+body.pc-mode .pc-thought-item .pc-thought-live{
+  color:#B76045!important; letter-spacing:.06em!important;
+}
+body.pc-mode .pc-thought-item .pc-thought-live::before{
+  content:""!important; display:inline-block!important;
+  width:4px!important; height:4px!important; margin-right:4px!important;
+  border-radius:50%!important; background:#C56B4D!important; vertical-align:1px!important;
+}
+body.pc-mode .pc-thought-item .pc-thought-source{
+  color:#8B7A63!important; background:rgba(140,116,87,.09)!important;
+  border-radius:3px!important; padding:0 4px!important;
+}
+body.pc-mode .pc-thought-empty{
+  padding:22px 8px!important;
+  font-family:"Songti SC","STSong","SimSun",serif!important;
+  font-size:12px!important; line-height:1.9!important; color:#9A8772!important;
+}
+body.pc-mode .pc-thoughts .pc-thought-foot{
+  position:relative!important; z-index:2!important;
+  flex:0 0 auto!important;
+  display:flex!important; align-items:center!important; justify-content:space-between!important;
+  gap:10px!important;
+  margin:0 30px 0 40px!important; padding:11px 0 19px!important;
+  border-top:1px solid rgba(112,82,48,.11)!important;
+  font-size:9.5px!important; letter-spacing:.08em!important; color:#AA9580!important;
+}
+body.pc-mode .pc-thoughts .pc-thought-foot #pcThoughtStatus{color:#8E7A63!important;}
+@media (max-width:1320px){
+  body.pc-mode .pc-thoughts .pc-thought-head{padding:33px 24px 0 32px!important;}
+  body.pc-mode .pc-thoughts .pc-thought-list{padding-left:32px!important;padding-right:12px!important;}
+  body.pc-mode .pc-thoughts .pc-thought-foot{margin-left:32px!important;margin-right:24px!important;}
+  body.pc-mode .pc-thoughts h2{font-size:27px!important;}
+}
+@media (max-width:1100px){
+  body.pc-mode .pc-thoughts .pc-thought-head{padding:29px 20px 0 27px!important;}
+  body.pc-mode .pc-thoughts .pc-thought-list{padding-left:27px!important;padding-right:9px!important;}
+  body.pc-mode .pc-thoughts .pc-thought-foot{margin-left:27px!important;margin-right:20px!important;}
+  body.pc-mode .pc-thoughts h2{font-size:25px!important;}
+  body.pc-mode .pc-thought-item .pc-thought-title{font-size:18px!important;}
+}
+@media (max-height:760px){
+  body.pc-mode .pc-thoughts .pc-thought-head{padding-top:27px!important;}
+  body.pc-mode .pc-thoughts h2{margin-bottom:7px!important;font-size:26px!important;}
+  body.pc-mode .pc-thoughts .pc-thought-list{margin-top:17px!important;}
+  body.pc-mode .pc-thought-item{padding-top:10px!important;padding-bottom:10px!important;}
+  body.pc-mode .pc-thought-item .pc-thought-title{font-size:18.5px!important;}
+}

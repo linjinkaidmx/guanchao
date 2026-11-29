@@ -415,6 +415,31 @@ def init_db():
         """
     )
     _conn.execute("CREATE INDEX IF NOT EXISTS idx_comp_sess_user ON companion_sessions(user_id, character_id, updated_at)")
+    # ---------------- 思考档案：每场读帖/思辨会话沉淀成一个“问题域”目录条目 ----------------
+    _conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS thought_records (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL,
+            character_id TEXT NOT NULL DEFAULT 'default',
+            session_id TEXT NOT NULL,
+            topic_key TEXT DEFAULT '',
+            title TEXT DEFAULT '',
+            question TEXT DEFAULT '',
+            source_title TEXT DEFAULT '',
+            source_label TEXT DEFAULT '',
+            turn_count INTEGER DEFAULT 0,
+            material_count INTEGER DEFAULT 0,
+            msg_count INTEGER DEFAULT 0,
+            confidence REAL DEFAULT 0,
+            created_at INTEGER DEFAULT 0,
+            updated_at INTEGER DEFAULT 0,
+            UNIQUE(user_id, character_id, session_id)
+        )
+        """
+    )
+    _conn.execute("CREATE INDEX IF NOT EXISTS idx_thought_user ON thought_records(user_id, character_id, updated_at)")
+    _conn.execute("CREATE INDEX IF NOT EXISTS idx_thought_topic ON thought_records(user_id, character_id, topic_key)")
     # ---------------- 观潮 P2 故事记忆库（AI 研友的人格素材，全部来自真实上岸经验贴，可溯源） ----------------
     _conn.execute(
         """
@@ -1729,6 +1754,80 @@ def list_companion_sessions(user_id: str, character_id: str, limit: int = 30) ->
     return out
 
 
+def list_thought_records(user_id: str, character_id: str, limit: int = 60) -> list:
+    """思考档案缓存：按最近更新倒序。只读，不在这里跑模型。"""
+    with _lock:
+        rows = _conn_checked().execute(
+            "SELECT * FROM thought_records WHERE user_id = ? AND character_id = ?"
+            " ORDER BY updated_at DESC LIMIT ?",
+            (user_id, character_id, max(1, min(limit, 100))),
+        ).fetchall()
+    return [{
+        "session_id": r["session_id"], "topic_key": r["topic_key"] or "",
+        "title": r["title"] or "", "question": r["question"] or "",
+        "source_title": r["source_title"] or "", "source_label": r["source_label"] or "",
+        "turn_count": int(r["turn_count"] or 0), "material_count": int(r["material_count"] or 0),
+        "msg_count": int(r["msg_count"] or 0), "confidence": float(r["confidence"] or 0),
+        "created_at": int(r["created_at"] or 0), "updated_at": int(r["updated_at"] or 0),
+    } for r in rows]
+
+
+def get_thought_record(user_id: str, character_id: str, session_id: str) -> dict | None:
+    with _lock:
+        r = _conn_checked().execute(
+            "SELECT * FROM thought_records WHERE user_id = ? AND character_id = ? AND session_id = ?",
+            (user_id, character_id, session_id),
+        ).fetchone()
+    if not r:
+        return None
+    return {
+        "session_id": r["session_id"], "topic_key": r["topic_key"] or "",
+        "title": r["title"] or "", "question": r["question"] or "",
+        "source_title": r["source_title"] or "", "source_label": r["source_label"] or "",
+        "turn_count": int(r["turn_count"] or 0), "material_count": int(r["material_count"] or 0),
+        "msg_count": int(r["msg_count"] or 0), "confidence": float(r["confidence"] or 0),
+        "created_at": int(r["created_at"] or 0), "updated_at": int(r["updated_at"] or 0),
+    }
+
+
+def save_thought_record(user_id: str, character_id: str, session_id: str, *,
+                        topic_key: str, title: str, question: str,
+                        source_title: str = "", source_label: str = "",
+                        turn_count: int = 0, material_count: int = 0,
+                        msg_count: int = 0, confidence: float = 0.0) -> None:
+    """写入/更新一场会话的议题条目；同会话只保留一条。"""
+    now = _now()
+    with _lock:
+        conn = _conn_checked()
+        old = conn.execute(
+            "SELECT created_at FROM thought_records WHERE user_id = ? AND character_id = ? AND session_id = ?",
+            (user_id, character_id, session_id),
+        ).fetchone()
+        created = int(old["created_at"] or 0) if old else now
+        conn.execute(
+            "INSERT INTO thought_records (user_id, character_id, session_id, topic_key, title, question,"
+            " source_title, source_label, turn_count, material_count, msg_count, confidence, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(user_id, character_id, session_id) DO UPDATE SET"
+            " topic_key = excluded.topic_key, title = excluded.title, question = excluded.question,"
+            " source_title = excluded.source_title, source_label = excluded.source_label,"
+            " turn_count = excluded.turn_count, material_count = excluded.material_count,"
+            " msg_count = excluded.msg_count, confidence = excluded.confidence, updated_at = excluded.updated_at",
+            (user_id, character_id, session_id, (topic_key or "")[:12], (title or "")[:12],
+             (question or "")[:60], (source_title or "")[:40], (source_label or "")[:8],
+             max(0, int(turn_count)), max(0, int(material_count)), max(0, int(msg_count)),
+             float(confidence or 0), created, now),
+        )
+        conn.commit()
+
+
+def delete_thought_record(user_id: str, session_id: str) -> None:
+    with _lock:
+        conn = _conn_checked()
+        conn.execute("DELETE FROM thought_records WHERE user_id = ? AND session_id = ?", (user_id, session_id))
+        conn.commit()
+
+
 def companion_stats(user_id: str, character_id: str) -> dict:
     """与某位伙伴的累计数据（2026-10-11，供伴学成就使用）：只读统计，不写库。
     返回：msgs 累计对话句数 / sessions 会话数 / first_at 第一次聊 / last_at 最近一次 /
@@ -1816,6 +1915,7 @@ def delete_companion_session(user_id: str, session_id: str) -> int:
             (user_id, session_id),
         )
         conn.execute("DELETE FROM companion_sessions WHERE id = ? AND user_id = ?", (session_id, user_id))
+        conn.execute("DELETE FROM thought_records WHERE user_id = ? AND session_id = ?", (user_id, session_id))
         conn.commit()
     return had_chain
 

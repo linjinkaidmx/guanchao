@@ -572,7 +572,7 @@ def turn(state, text, skill=""):
     if _LENS_ENABLED:
         lens = stance_library.render(
             stance_library.pick(text + " " + str(state.get("post_title") or "")),
-            limit_chars=380)
+            limit_chars=320)
         if lens:
             prompt += ("\n\n【可引用的分析视角】（只作参照，不是事实，也不是结论；"
                        "引用时必须说清它解释不了什么）\n" + lens)

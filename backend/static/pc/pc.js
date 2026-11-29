@@ -230,6 +230,130 @@
     if (mk) mk.style.opacity = '1'
   })
 
+  // 左书页 · 思考档案：和刘看山读过的争论，按问题域结目录
+  var thoughtListEl = document.getElementById('pcThoughtList')
+  var thoughtCountEl = document.getElementById('pcThoughtCount')
+  var thoughtStatusEl = document.getElementById('pcThoughtStatus')
+  var thoughtPollTimer = null
+  var thoughtPollCount = 0
+
+  function thoughtSid() {
+    try { return localStorage.getItem('zhiyi_m_chat_sid') || '' } catch (e) { return '' }
+  }
+
+  function pad2(n) { return n < 10 ? '0' + n : String(n) }
+
+  function thoughtDayLabel(ts) {
+    var d = new Date(Number(ts) || 0)
+    var now = new Date()
+    var a = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+    var b = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+    var days = Math.round((b - a) / 86400000)
+    if (days === 0) return '今天'
+    if (days === 1) return '昨天'
+    if (d.getFullYear() === now.getFullYear()) return (d.getMonth() + 1) + '月' + d.getDate() + '日'
+    return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日'
+  }
+
+  function thoughtTime(ts) {
+    var d = new Date(Number(ts) || 0)
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes())
+  }
+
+  function thoughtDateKey(ts) {
+    var d = new Date(Number(ts) || 0)
+    return String(d.getFullYear()) + '-' + String(d.getMonth() + 1) + '-' + String(d.getDate())
+  }
+
+  function renderThoughts(items) {
+    if (!thoughtListEl) return
+    items = items || []
+    var sid = thoughtSid()
+    if (thoughtCountEl) thoughtCountEl.textContent = items.length ? '· ' + items.length + ' 个问题' : ''
+    if (!items.length) {
+      thoughtListEl.innerHTML = '<div class="pc-thought-empty">还没有读完的争论。<br>点左边热榜，和看山聊一场，这里会留下题目。</div>'
+      if (thoughtStatusEl) thoughtStatusEl.textContent = '等第一场对话'
+      return
+    }
+    var html = ''
+    var lastDay = ''
+    items.forEach(function (it) {
+      var day = thoughtDayLabel(it.updated_at)
+      if (day !== lastDay) {
+        html += '<div class="pc-thought-day">' + esc(day) + '</div>'
+        lastDay = day
+      }
+      var live = String(it.session_id || '') === sid
+      var repeat = Number(it.repeat_count || 1)
+      var meta = []
+      if (it.pending) meta.push('<span class="pc-thought-live">正在整理</span>')
+      else meta.push('<span>' + Math.max(1, Number(it.turn_count || 1)) + ' 轮</span>')
+      if (Number(it.material_count || 0) > 0) meta.push('<span>' + Number(it.material_count) + ' 篇材料</span>')
+      if (it.source_label && it.source_label !== '对话') meta.push('<span class="pc-thought-source">' + esc(it.source_label) + '</span>')
+      if (live) meta.push('<span class="pc-thought-live">正在聊</span>')
+      html +=
+        '<button type="button" class="pc-thought-item' + (live ? ' is-active' : '') + '"' +
+          ' data-sid="' + esc(it.session_id || '') + '" role="listitem">' +
+          '<span class="pc-thought-title">' + esc(it.title || '待整理') +
+            (repeat > 1 ? '<span class="pc-thought-repeat">第 ' + repeat + ' 次</span>' : '') +
+          '</span>' +
+          '<span class="pc-thought-q">' + esc(it.question || '这场讨论真正争的是什么？') + '</span>' +
+          '<span class="pc-thought-meta">' + meta.join('') +
+            '<time>' + thoughtTime(it.updated_at) + '</time>' +
+          '</span>' +
+        '</button>'
+    })
+    thoughtListEl.innerHTML = html
+    var pending = items.filter(function (x) { return x.pending }).length
+    if (thoughtStatusEl) thoughtStatusEl.textContent = pending ? '还有 ' + pending + ' 条在整理' : '按最近整理排序'
+    Array.prototype.forEach.call(thoughtListEl.querySelectorAll('.pc-thought-item'), function (b) {
+      b.addEventListener('click', function () {
+        var target = b.getAttribute('data-sid') || ''
+        if (!target) return
+        if (window.TZChat && window.TZChat.openSession) {
+          Promise.resolve(window.TZChat.openSession(target)).then(function () { loadThoughts() })
+        } else {
+          try { localStorage.setItem('zhiyi_m_chat_sid', target) } catch (e) {}
+          location.reload()
+        }
+      })
+    })
+    if (pending && thoughtPollCount < 4) {
+      thoughtPollCount++
+      clearTimeout(thoughtPollTimer)
+      thoughtPollTimer = setTimeout(loadThoughts, 2200)
+    }
+  }
+
+  function loadThoughts() {
+    if (!thoughtListEl) return
+    if (thoughtStatusEl && !thoughtPollCount) thoughtStatusEl.textContent = '正在整理…'
+    ensureLogin().then(function (ok) {
+      if (!ok) throw new Error('login')
+      return fetch(API + '/api/companion/thoughts', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: token(), character: 'default', limit: 9 })
+      })
+    }).then(function (r) { return r.json() }).then(function (d) {
+      if (!d || !d.ok) throw new Error((d && d.error) || 'failed')
+      renderThoughts(d.items || [])
+    }).catch(function () {
+      if (thoughtStatusEl) thoughtStatusEl.textContent = '档案暂时没打开'
+      if (thoughtListEl && !thoughtListEl.querySelector('.pc-thought-item')) {
+        thoughtListEl.innerHTML = '<div class="pc-thought-empty">读书档案暂时没打开，稍后会自动再试。</div>'
+      }
+    })
+  }
+
+  window.ThoughtArchive = { load: loadThoughts, refresh: loadThoughts }
+  document.addEventListener('tz:thought-refresh', function () {
+    clearTimeout(thoughtPollTimer)
+    thoughtPollCount = 0
+    setTimeout(loadThoughts, 350)
+  })
+  loadThoughts()
+  setTimeout(function () { if (!thoughtPollCount) loadThoughts() }, 1200)
+
   // 供右栏画像脚本复用登录态
   window.PCEnsureLogin = ensureLogin
   loadHot()

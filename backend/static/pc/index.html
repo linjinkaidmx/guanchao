@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <base href="/tongzhou/pc/">
@@ -700,7 +700,7 @@ body.embed.pc-me-mode .topbar{display:none!important;}
 body.embed.pc-me-mode .body{padding-top:18px!important;}
 </style>
 <link rel="stylesheet" href="pc-panels.css?v=20261129desk4">
-<link rel="stylesheet" href="pc-study.css?v=20261129actor11">
+<link rel="stylesheet" href="pc-study.css?v=20261129actor12">
 </head>
 <body class="pc-mode">
   <div class="pc-app">
@@ -735,13 +735,19 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
 </aside>
 <div class="phone">
     <div class="pc-book-shell" aria-hidden="true">
-      <article class="pc-book-left">
-        <div class="pc-book-kicker">今日 · 读本</div>
-        <h2>把问题读厚一点</h2>
-        <p>当一条热榜变成一场争论，先别急着站队。把事实、边界和程序正义摊开，再看看自己为什么这样想。</p>
-        <p>观潮不替你下结论，只陪你把问题读厚一点。</p>
-        <div class="pc-book-note">“慢一点想，答案会更像自己的。”</div>
-        <div class="pc-book-meta">刘看山 · 今日阅读</div>
+      <article class="pc-book-left pc-thoughts" id="pcThoughts">
+        <header class="pc-thought-head">
+          <div class="pc-book-kicker">观潮 · 读后记录</div>
+          <h2>思考档案<span class="pc-thought-count" id="pcThoughtCount"></span></h2>
+          <p class="pc-thought-sub">和刘看山读过、聊过的问题</p>
+        </header>
+        <div class="pc-thought-list" id="pcThoughtList" role="list">
+          <div class="pc-thought-empty">正在整理你读过的争论…</div>
+        </div>
+        <div class="pc-thought-foot">
+          <span>最近整理</span>
+          <span id="pcThoughtStatus">—</span>
+        </div>
       </article>
       <div class="pc-book-right">
         <div class="pc-page-head">
@@ -993,9 +999,9 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
   <script src="hot-scroll.js?v=20261129guangchao1"></script>
   <script src="vendor/katex/katex.min.js"></script>
   <script src="onboard.js?v=20261129guangchao1"></script>
-  <script src="pc.js?v=20261129actor6"></script>
+  <script src="pc.js?v=20261129actor12"></script>
   <script src="pc-profile.js?v=20261129guangchao1"></script>
-  <script src="chat.js?v=20261129guangchao2"></script>
+  <script src="chat.js?v=20261129actor12"></script>
 
 <script>
 (function(){
@@ -1064,6 +1070,7 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
 </script>
 </body>
 </html>
+
 
 
 

@@ -121,11 +121,112 @@ CARDS = [
         "quote": "人不是因为有价值才活着，而是因为活着，本身就是最大的价值",
         "source": "《越忙越穷的真相：你被「时间就是金钱」骗了太久》2026-11-01",
     },
+    {
+        "id": "ai-task-codability",
+        "topics": ["AI", "人工智能", "替代", "岗位", "就业", "白领", "程序员", "客服", "大模型"],
+        "pair": "ai-job-recompose",
+        "claim": "AI 替代的粒度是任务，不是职业",
+        "path": "任务能被规则拆解、被数据训练 → 机器成本更低且不疲劳 → 整块任务被吃掉；设计、谈判、现场处置难编码 → 留下来",
+        "blind": "可编码性是动态的：今天难编码的沟通岗，明天可能被拆成若干可编码子任务",
+        "quote": "AI 时代的稀缺能力正在从标准化知识转向非标准化能力",
+        "source": "《AI 影响就业的关键，在任务能否被「编码」》求是网 2026-11-27",
+    },
+    {
+        "id": "ai-entry-job-squeeze",
+        "topics": ["AI", "人工智能", "应届", "入门", "初级", "校招", "缩招", "青年就业", "实习"],
+        "pair": "ai-job-recompose",
+        "claim": "冲击最重的是入门岗位，不是资历深的人",
+        "path": "雇人前先问「这事真需要一个人吗」→ 一个岗位 100 分里，40 分重复执行先被吃掉 → 一人加工具抵三人 → 校招先停",
+        "blind": "总量未必减少：被拆掉的是岗位名称，不是全部工作量，重组会生出新岗",
+        "quote": "不是 AI 突然把公司变成无人公司，而是公司发现，人并没有以前那么必要",
+        "source": "《AI 改变的不是效率，而是饭碗》腾讯新闻 2026-06-17",
+    },
+    {
+        "id": "ai-job-recompose",
+        "topics": ["AI", "人工智能", "岗位消失", "职业", "招聘", "重组", "转岗", "就业"],
+        "pair": "ai-entry-job-squeeze",
+        "claim": "职业不会整体消失，被改写的是岗位里的任务",
+        "path": "招聘文本里 JD 条目的改动速度，远快于职业名称更替 → 高暴露不等于高风险，缺人类互补才高风险 → 约 2100 万岗位由任务重组而生",
+        "blind": "重组出来的岗位可能薪资更低、更不稳定，个体转岗的培训成本被这笔账忽略",
+        "quote": "「职业消失」是伪命题，任务才是 AI 冲击的核心单位",
+        "source": "《AI 时代的中国劳动力市场》上海科技大学 CEISD 2026-07",
+    },
+    {
+        "id": "bride-price-sexratio",
+        "topics": ["彩礼", "结婚", "婚姻", "农村", "娶", "婚俗", "三金", "婚宴"],
+        "pair": "marriage-risk-management",
+        "claim": "高额彩礼的底子是性别比失衡，不是风气坏了",
+        "path": "出生性别比长期 112—121，远超合理区间 → 婚姻市场梯度挤压，适婚女性向发达地区流动 → 条件差的家庭彩礼反而更重",
+        "blind": "低彩礼城市同样婚育率低，说明彩礼解释不了婚育的全部；把它当唯一病根会开错药",
+        "quote": "高额彩礼更多是对其他条件的一种补偿，于是出现「阶层倒挂」",
+        "source": "《社会学者杨华：高额彩礼只是表象，男女比例才是根本》财新 2026-06-03",
+    },
+    {
+        "id": "marriage-risk-management",
+        "topics": ["不婚", "晚婚", "生育", "婚育", "结婚", "生娃", "催婚", "恐婚", "婚育率"],
+        "pair": "bride-price-sexratio",
+        "claim": "婚育从「必经阶段」变成了「要评估的制度选择」",
+        "path": "选择个体化，但育儿养老责任仍压在家庭 → 风险由个人承担 → 婚前做评估、推迟、收缩数量",
+        "blind": "把结构性成本说成个人的「理性选择」，会掩盖配套缺位这一层",
+        "quote": "选择个体化、责任家庭化的结构性错位，是婚育决策愈发审慎的关键",
+        "source": "《我国青年婚育观特征与趋势》人民日报 2026-06-02",
+    },
+    {
+        "id": "care-work-gender-gap",
+        "topics": ["育儿", "产假", "带娃", "家务", "性别", "母亲", "陪产假", "照护", "女性"],
+        "pair": "marriage-risk-management",
+        "claim": "育儿假名义上男女平等，实际八成以上落在母亲",
+        "path": "71.78% 认为育儿主要由家庭承担，认为主要由政府承担的仅 1.64% → 实际休假 80—90% 集中在母亲 → 女性预期是五五开",
+        "blind": "地区与单位差异大，政策落地好的地方差距会缩小；样本以育龄群体为主",
+        "quote": "主要照料责任仍落在女性身上，但个体层面已出现更平等分担的明确期待",
+        "source": "《我国青年婚育观特征与趋势》人民日报 2026-06-02",
+    },
+    {
+        "id": "algorithm-time-colony",
+        "topics": ["外卖", "骑手", "算法", "超时", "罚款", "配送", "平台", "抢单"],
+        "pair": "algorithm-negotiation",
+        "claim": "算法把配送时间变成了看不见的控制工具",
+        "path": "路径、时长、评分被实时量化 → 配送时间被压缩 → 骑手在违规和罚款之间权衡 → 自我规训，越跑越快",
+        "blind": "骑手不是纯被动：共享超时单信息、自建群绕开派单，是真实存在的反制",
+        "quote": "平台通过压缩配送时间，把时间转化为看不见的控制工具",
+        "source": "《平台经济中的劳动秩序与主体性彰显》北京大学社会学系 2025-07",
+    },
+    {
+        "id": "algorithm-negotiation",
+        "topics": ["外卖", "骑手", "算法", "协商", "工会", "抽成", "新就业形态", "判责"],
+        "pair": "algorithm-time-colony",
+        "claim": "算法正从企业单方定，变成多方坐下来谈",
+        "path": "全总与三部门发《指引》 → 取消超时扣款、抽成透明、人工判责 → 15 家头部平台已开展协商",
+        "blind": "总部签约不等于站点执行，规则到外包层会衰减；协商也压不住单价下行的市场面",
+        "quote": "平台用工治理从「企业单方管理」转向「多方协同共治」",
+        "source": "《打破「算法黑箱」，协同共治护航新业态劳动者》中国青年报 2026-04-09",
+    },
+    {
+        "id": "rule-decay-local",
+        "topics": ["外包", "加盟", "站点", "扣款", "申诉", "单价", "派单", "降权", "特惠"],
+        "pair": "algorithm-negotiation",
+        "claim": "规则在总部签了，到基层站点会走样",
+        "path": "总部签约，考核交给加盟商与代理商 → 巧立装备、培训名目克扣 → 申诉成本高 → 加 N 分钟又偷偷减 N 分钟",
+        "blind": "不能拿个别站点否定整体协商进展；执行走样可治理，不是死结",
+        "quote": "一加一减，等于没变：基础配送时间被悄悄缩短了 N 分钟",
+        "source": "《摆脱「困在系统里」，算法协商后还要做什么》央视网评 2026-11-27",
+    },
 ]
 
 
-def pick(text, limit=2):
-    """按话题关键词检索视角卡；命中数相同按固定顺序，保证同输入同输出。"""
+_BY_ID = {card["id"]: card for card in CARDS}
+
+
+def _mate(card):
+    return _BY_ID.get(str((card or {}).get("pair") or ""))
+
+
+def pick(text, limit=2, with_pair=True):
+    """按话题关键词检索视角卡。
+
+    命中一张后优先补它的对立卡（pair），保证一次给出正反两面，
+    而不是让模型只拿到单一立场然后把话说死。
+    """
     body = str(text or "")
     if len(body) < 8:
         return []
@@ -135,20 +236,29 @@ def pick(text, limit=2):
         if hits:
             scored.append((-hits, idx, card))
     scored.sort()
-    return [card for _, _, card in scored[:max(0, limit)]]
+    chosen = [card for _, _, card in scored[:max(0, limit)]]
+    if with_pair and chosen:
+        ids = {c["id"] for c in chosen}
+        # 已经凑成一组正反就不用动；否则牺牲一张同类，换进第一张的对立卡
+        if not any(c.get("pair") in ids for c in chosen):
+            mate = _mate(chosen[0])
+            if mate and mate["id"] not in ids:
+                chosen = ([chosen[0], mate] + chosen[1:])[:max(2, limit)]
+    return chosen
 
 
-def render(cards, limit_chars=420):
-    """把卡片压成可塞进 prompt 的短文本；超长时按张数递减。"""
+def render(cards, limit_chars=380):
+    """主卡完整，对立卡只留一句主张。
+
+    两张完整卡约 600 字，会把回复挤到截断；只留对立卡的一句话，
+    既让模型知道另一面存在，又不占它讲论证的篇幅。
+    """
     if not cards:
         return ""
-    parts = []
-    for card in cards:
-        parts.append("· %s：%s。论证：%s。它解释不了：%s（出处：%s）" % (
-            card["claim"], card["quote"], card["path"], card["blind"], card["source"]))
-    out = ""
-    for part in parts:
-        if len(out) + len(part) + 1 > limit_chars:
-            break
-        out = (out + "\n" + part) if out else part
-    return out
+    main = cards[0]
+    body = "· %s：%s。论证：%s。它解释不了：%s（出处：%s）" % (
+        main["claim"], main["quote"], main["path"], main["blind"], main["source"])
+    if len(cards) > 1 and cards[1].get("pair") == main["id"]:
+        alt = cards[1]
+        body += "\n· 反过来还有一种看法：%s（%s）。" % (alt["claim"], alt["source"])
+    return body[:limit_chars]

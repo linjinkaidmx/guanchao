@@ -1057,6 +1057,8 @@
         }
         if (d && d.trace && d.trace.length) renderTrace(d.trace, aiBubble)
         document.dispatchEvent(new CustomEvent('tz:chat-reply'))
+        // 新一场读帖对话结束后，让左书页“思考档案”自动补一条
+        setTimeout(function () { document.dispatchEvent(new CustomEvent('tz:thought-refresh')) }, 900)
       }
       if (d && d.cards && d.cards.length) renderCards(d.cards, d.assistant_message_id)
       if (d && d.ask && (d.ask.question || (d.ask.options && d.ask.options.length))) {
@@ -1834,11 +1836,13 @@
         if (s) sid = s
         return loadHistory()
       }).then(function () {
+        document.dispatchEvent(new CustomEvent('tz:thought-refresh'))
         if (pendingHot && pendingHot.auto) autoSendHot()
       })
       return
     }
     loadHistory().then(function () {
+      document.dispatchEvent(new CustomEvent('tz:thought-refresh'))
       return restorePostTalk()
     }).then(function () {
       if (!postTalkSession) loadDailyHot()
@@ -1911,5 +1915,29 @@
     } catch (e) {}
   })()
 
-  window.TZChat = { postChat: postChat, startPostTalk: startPostTalk, commentChat: commentChat }
+  window.TZChat = {
+    postChat: postChat,
+    startPostTalk: startPostTalk,
+    commentChat: commentChat,
+    getSessionId: function () { return sid || getSid() },
+    openSession: function (sessionId) {
+      if (!sessionId) return Promise.resolve(false)
+      sid = sessionId
+      setSid(sessionId)
+      pendingHot = null
+      return renderSession(sessionId, 0).then(function () {
+        document.dispatchEvent(new CustomEvent('tz:thought-refresh'))
+        return true
+      })
+    },
+    newSession: function () {
+      return createFreshSession().then(function (s) {
+        sid = s || ''
+        return renderSession(sid, 0)
+      }).then(function () {
+        document.dispatchEvent(new CustomEvent('tz:thought-refresh'))
+        return sid
+      })
+    }
+  }
 })()

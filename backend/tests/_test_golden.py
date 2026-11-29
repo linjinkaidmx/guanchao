@@ -224,6 +224,21 @@ class LensLibraryContractTest(unittest.TestCase):
         import comment_coach
         self.assertTrue(hasattr(comment_coach, "_LENS_ENABLED"))
 
+    def test_pick_returns_opposing_side(self):
+        """对冲契约：命中一张卡时必须同时给出它的对立卡。"""
+        import stance_library
+        cards = stance_library.pick("公司用 AI 把应届生的岗位砍了")
+        ids = [c["id"] for c in cards]
+        self.assertGreaterEqual(len(ids), 2, "只给了一张卡，模型会只拿单边立场")
+        self.assertTrue(any(c.get("pair") in ids for c in cards), ids)
+
+    def test_pair_ids_all_resolve(self):
+        import stance_library
+        for card in stance_library.CARDS:
+            pair = card.get("pair")
+            if pair:
+                self.assertIn(pair, stance_library._BY_ID, "%s 的 pair 指向不存在的卡" % card["id"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

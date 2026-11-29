@@ -66,6 +66,7 @@ from schemas import (
     CompanionSessionListRequest,
     CompanionSessionCreateRequest,
     CompanionSessionRenameRequest,
+    ThoughtArchiveRequest,
     CompanionSessionDeleteRequest,
     LoginRequest,
     ProfileSaveRequest,
@@ -4005,6 +4006,273 @@ def companion_messages_delete(req: CompanionMessageDeleteRequest):
     except Exception:
         left = 0
     return {"ok": True, "deleted": deleted, "left": left}
+
+
+# ---------------- 思考档案：把每场读帖/思辨会话沉淀成“问题域”目录 ----------------
+# 目录条目不是新闻标题摘要：先判断这场争论真正争的是什么，再归入稳定的问题域。
+THOUGHT_DOMAINS = [
+    "就业压力", "AI 冲击", "教育公平", "法律边界", "责任伦理",
+    "婚恋关系", "医疗健康", "城市治理", "国际局势", "科技伦理", "信息与舆论",
+]
+_THOUGHT_RULES = [
+    (("就业", "裁员", "失业", "找工作", "求职", "薪资", "工会", "职场", "加班", "毕业生"), "就业压力"),
+    (("ai", "人工智能", "大模型", "算法", "机器人", "自动化", "替代", "算力"), "AI 冲击"),
+    (("教育", "高考", "升学", "学校", "补课", "学区", "录取", "寒门"), "教育公平"),
+    (("法律", "判", "法规", "违法", "赔偿", "起诉", "立法", "程序", "边界"), "法律边界"),
+    (("责任", "安全绳", "救人", "见义勇为", "赔偿", "归责", "谁该", "应该"), "责任伦理"),
+    (("婚", "恋", "彩礼", "相亲", "分手", "伴侣", "亲密关系", "婚姻"), "婚恋关系"),
+    (("医疗", "医院", "医生", "药", "病", "健康", "医保", "救治"), "医疗健康"),
+    (("城市", "交通", "绿灯", "地铁", "小区", "物业", "停车", "治理"), "城市治理"),
+    (("国际", "战争", "美国", "欧洲", "日本", "外交", "关税", "俄乌"), "国际局势"),
+    (("科技", "隐私", "数据", "平台", "监控", "人脸", "伦理"), "科技伦理"),
+    (("舆论", "热搜", "网暴", "媒体", "信息", "谣言", "评论", "茧房"), "信息与舆论"),
+]
+_THOUGHT_JOBS: set = set()
+_THOUGHT_JOB_LOCK = threading.Lock()
+
+
+def _thought_clean_title(value: str) -> str:
+    t = str(value or "").strip()
+    t = re.sub(r"^[^「『]{0,30}[「『]", "", t)
+    t = re.sub(r"^我想看看[^。]{0,20}上的", "", t)
+    t = re.sub(r"[\s「」『』“”\"'《》〈〉:：,，。.、!！?？/\\|（）()\[\]【】]", "", t)
+    t = re.sub(r"^(关于|谈谈|聊聊|讨论|怎么看|如何看)", "", t)
+    if t.startswith("我想看看") or t in ("Niel", "Nie", "实时热榜"):
+        return "待整理"
+    if re.fullmatch(r"[A-Za-z0-9·\-]+", t) and t.upper() not in ("AI", "GPT", "CPU", "GPU"):
+        return "待整理"
+    return t[:6]
+
+
+def _thought_guess_topic(text: str) -> str:
+    low = (text or "").lower()
+    for words, topic in _THOUGHT_RULES:
+        if any(w in low for w in words):
+            return topic
+    return ""
+
+
+def _thought_question(value: str) -> str:
+    q = re.sub(r"\s+", " ", str(value or "")).strip().strip("「」“”\"'")
+    q = q.replace("？?", "？")
+    if not q.endswith("？"):
+        q += "？"
+    return q[:28]
+
+
+def _thought_session_digest(uid: str, cid: str, sess: dict) -> dict:
+    sid = sess.get("id") or ""
+    msgs = db.list_companion_msgs(uid, cid, limit=40, session_id=sid)
+    turns = sum(1 for m in msgs if m.get("role") == "user" and m.get("kind") == "chat")
+    cards = []
+    lines = []
+    source_posts = []
+    for m in msgs[-18:]:
+        text = str(m.get("content") or "").replace("\n", " ").strip()
+        role = "用户" if m.get("role") == "user" else "刘看山"
+        if text:
+            lines.append(role + "：" + text[:180])
+        meta = m.get("meta") or {}
+        for c in (meta.get("cards") or []):
+            if not isinstance(c, dict):
+                continue
+            cards.append(c)
+            t = str(c.get("title") or c.get("post_title") or "").strip()
+            if t and t not in source_posts:
+                source_posts.append(t[:60])
+    raw_title = str(sess.get("title") or "").strip()
+    bracket = re.search(r"「(.+?)」", raw_title)
+    title_source = bracket.group(1) if bracket else raw_title
+    fallback = _thought_guess_topic(title_source + " " + " ".join(source_posts))
+    if not fallback:
+        fallback = _thought_clean_title(title_source) or "待整理"
+    if not lines:
+        fallback = "待整理"
+    return {
+        "session": sess,
+        "turns": max(1, turns),
+        "material_count": len(cards),
+        "source_title": (source_posts[0] if source_posts else title_source)[:60],
+        "source_label": "帖子" if cards else "对话",
+        "lines": lines[-12:],
+        "fallback_title": fallback,
+    }
+
+
+def _extract_thoughts_batch(uid: str, cid: str, sessions: list) -> None:
+    digests = [_thought_session_digest(uid, cid, s) for s in sessions if s.get("id")]
+    if not digests:
+        return
+    payload = []
+    for d in digests:
+        s = d["session"]
+        payload.append({
+            "session_id": s.get("id") or "",
+            "title": s.get("title") or "",
+            "source": d["source_title"],
+            "dialog": "\n".join(d["lines"])[:1200],
+        })
+    domains = "、".join(THOUGHT_DOMAINS)
+    prompt = (
+        "你是「观潮」的议题编辑。下面每场对话，是用户和刘看山围绕热榜或帖子展开的讨论。\n"
+        "任务：不要复述新闻标题，也不要直接抠地名、人名、数字；请回答“这场讨论真正争的是什么”，"
+        "为每场对话提炼一个稳定的问题域主题。\n"
+        f"优先归入这些固定问题域：{domains}。只有确实无法归入时，才另造一个简洁主题。\n"
+        "主题要求：2到6个汉字；要像目录词，不要像标题；例如「就业压力」「AI 冲击」「责任边界」。\n"
+        "另外写一句不超过24字的追问，点出这场讨论里最值得继续想的问题，以问号结尾。\n"
+        "对话可能只有一轮，信息不足时用「待定」并把 confidence 设为0.5以下；不要编造。\n"
+        "只输出 JSON 数组，不要解释、不要代码块。格式：\n"
+        '[{"session_id":"原样返回","title":"2-6字主题","question":"不超过24字的追问？","confidence":0.8}]\n'
+        "输入：\n" + json.dumps(payload, ensure_ascii=False)
+    )
+    try:
+        raw = service.chat_text(
+            [{"role": "user", "content": prompt}],
+            temperature=0.15, slot=service.STORY_VERIFY_SLOT, timeout=18,
+        )
+        raw = (raw or "").strip()
+        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.I)
+        m = re.search(r"\[[\s\S]*\]", raw)
+        data = json.loads(m.group(0) if m else raw)
+    except Exception:
+        log.exception("thought extract model failed")
+        data = []
+    results = {}
+    for row in (data if isinstance(data, list) else []):
+        if not isinstance(row, dict):
+            continue
+        sid = str(row.get("session_id") or "").strip()[:40]
+        title = _thought_clean_title(row.get("title") or "")
+        if sid and title:
+            results[sid] = {
+                "title": title,
+                "question": _thought_question(row.get("question") or ""),
+                "confidence": row.get("confidence", 0.6),
+            }
+    for d in digests:
+        s = d["session"]
+        sid = str(s.get("id") or "")
+        r = results.get(sid) or {}
+        title = _thought_clean_title(r.get("title") or "")
+        if not title or title == "待定":
+            title = d["fallback_title"]
+        topic_key = next((x for x in THOUGHT_DOMAINS if x.replace(" ", "") == title.replace(" ", "")), title)
+        key = _thought_guess_topic(title + " " + d["source_title"]) or topic_key
+        question = r.get("question") or "这场讨论真正争的是什么？"
+        try:
+            conf = max(0.0, min(1.0, float(r.get("confidence", 0.5))))
+        except Exception:
+            conf = 0.5
+        db.save_thought_record(
+            uid, cid, sid,
+            topic_key=key, title=title, question=question,
+            source_title=d["source_title"], source_label=d["source_label"],
+            turn_count=d["turns"], material_count=d["material_count"],
+            msg_count=int(s.get("msg_count") or 0), confidence=conf,
+        )
+
+
+def _extract_thoughts_async(uid: str, cid: str, sessions: list) -> None:
+    if not sessions:
+        return
+    job_key = (uid, cid, tuple(str(s.get("id") or "") for s in sessions[:8]))
+    with _THOUGHT_JOB_LOCK:
+        if job_key in _THOUGHT_JOBS:
+            return
+        _THOUGHT_JOBS.add(job_key)
+
+    def _job():
+        try:
+            _extract_thoughts_batch(uid, cid, sessions[:8])
+        except Exception:
+            log.exception("thought extract job failed")
+        finally:
+            with _THOUGHT_JOB_LOCK:
+                _THOUGHT_JOBS.discard(job_key)
+
+    threading.Thread(target=_job, daemon=True).start()
+
+
+def _thought_fallback(sess: dict) -> dict:
+    sid = str(sess.get("id") or "")
+    raw_title = str(sess.get("title") or "").strip()
+    bracket = re.search(r"「(.+?)」", raw_title)
+    source = bracket.group(1) if bracket else raw_title
+    title = _thought_guess_topic(source) or _thought_clean_title(source) or "待整理"
+    return {
+        "session_id": sid, "topic_key": "pending:" + sid, "title": title,
+        "question": "这场讨论真正争的是什么？",
+        "source_title": source[:60], "source_label": "对话",
+        "turn_count": max(1, int(sess.get("msg_count") or 0) // 2),
+        "material_count": 0, "msg_count": int(sess.get("msg_count") or 0),
+        "confidence": 0, "updated_at": int(sess.get("updated_at") or 0),
+        "pending": True,
+    }
+
+
+def _thought_items(uid: str, cid: str, sessions: list, records: list, limit: int) -> list:
+    sess_map = {str(s.get("id") or ""): s for s in sessions}
+    rec_map = {str(r.get("session_id") or ""): r for r in records}
+    groups: dict = {}
+    for s in sessions:
+        sid = str(s.get("id") or "")
+        if not sid or int(s.get("msg_count") or 0) < 2:
+            continue
+        if not str(s.get("last") or "").strip():
+            continue
+        rec = rec_map.get(sid)
+        if rec:
+            item = dict(rec)
+            item["pending"] = False
+        else:
+            item = _thought_fallback(s)
+        item["title"] = _thought_clean_title(item.get("title")) or "待整理"
+        key = str(item.get("topic_key") or item.get("title") or sid)
+        if key.startswith("pending:"):
+            key = "pending:" + sid
+        cur = groups.get(key)
+        if not cur:
+            item["repeat_count"] = 1
+            item["session_ids"] = [sid]
+            groups[key] = item
+        else:
+            cur["repeat_count"] = int(cur.get("repeat_count") or 1) + 1
+            cur["session_ids"].append(sid)
+            cur["turn_count"] = int(cur.get("turn_count") or 0) + int(item.get("turn_count") or 0)
+            cur["material_count"] = int(cur.get("material_count") or 0) + int(item.get("material_count") or 0)
+            if int(item.get("updated_at") or 0) > int(cur.get("updated_at") or 0):
+                for f in ("session_id", "question", "updated_at", "title", "source_title", "source_label", "pending"):
+                    cur[f] = item.get(f)
+                cur["topic_key"] = key
+    items = list(groups.values())
+    items.sort(key=lambda x: int(x.get("updated_at") or 0), reverse=True)
+    return items[:max(1, min(limit, 20))]
+
+
+@app.post("/api/companion/thoughts")
+def companion_thoughts(req: ThoughtArchiveRequest):
+    profile = auth.parse_token(req.token) if req.token else None
+    if not profile:
+        return {"ok": False, "error": GUEST_LINE}
+    cid = (req.character or "default").strip()[:40]
+    uid = profile["nickname"]
+    sessions = db.list_companion_sessions(uid, cid, limit=30)
+    records = db.list_thought_records(uid, cid, limit=60)
+    rec_map = {str(r.get("session_id") or ""): r for r in records}
+    missing = []
+    for s in sessions:
+        if int(s.get("msg_count") or 0) < 2:
+            continue
+        rec = rec_map.get(str(s.get("id") or ""))
+        if not rec:
+            missing.append(s)
+        elif int(s.get("msg_count") or 0) - int(rec.get("msg_count") or 0) >= 4:
+            missing.append(s)
+    if missing:
+        _extract_thoughts_async(uid, cid, missing)
+    items = _thought_items(uid, cid, sessions, records, req.limit or 8)
+    pending = sum(1 for x in items if x.get("pending"))
+    return {"ok": True, "items": items, "pending": pending, "total": len(items)}
 
 
 # ---------------- p20 多会话聊天记录：列表 / 新开 / 重命名 / 删除 ----------------

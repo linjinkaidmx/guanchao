@@ -291,6 +291,13 @@ class CompanionSessionCreateRequest(BaseModel):
     character: str = ""
 
 
+class ThoughtArchiveRequest(BaseModel):
+    """电脑端思考档案：拉取历史思辨目录；pending 时后台提炼主题。"""
+    token: str = ""
+    character: str = "default"
+    limit: int = 8
+
+
 class CompanionSessionRenameRequest(BaseModel):
     """p20：重命名聊天记录（≤18 字）。"""
     token: str = ""
