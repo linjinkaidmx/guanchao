@@ -147,12 +147,18 @@ class PostTalkContractTest(unittest.TestCase):
             self.assertTrue(q.strip(), "shape=%s 的模板句为空" % shape)
             self.assertLessEqual(len(q), 80, "shape=%s 模板句过长，会被上屏截断" % shape)
 
-    def test_core_question_has_source_tag(self):
-        """B1 回归：state 里要能区分总问题来自模型还是模板。"""
+    def test_core_question_source_switch(self):
+        """B1 回归：开关在、且提示词随来源变化（模板才允许改一次）。"""
         import post_talk
-        src = getattr(post_talk, "_core_question_source", None)
-        if src is None:
-            self.skipTest("core_question_source 尚未引入（B1 未修）")
+        self.assertTrue(hasattr(post_talk, "_CORE_FROM_MODEL"))
+        tpl = post_talk._turn_system("s", "stance",
+                                     {"core_question": "这事的代价该谁承担？",
+                                      "core_question_source": "template"}, ("stance",))
+        mdl = post_talk._turn_system("s", "stance",
+                                     {"core_question": "这事的代价该谁承担？",
+                                      "core_question_source": "model"}, ("stance",))
+        self.assertIn("模板兜底", tpl)
+        self.assertNotIn("模板兜底", mdl)
 
     def test_keep_one_question_post_talk(self):
         """C1 回归：读帖共思的多问号回复应修剪，不该整条换模板。"""

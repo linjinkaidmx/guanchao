@@ -9,6 +9,7 @@
 - 最多 6 轮用户发言，说够就收；结束时回扣唯一总问题，给出带条件的答案。
 """
 import logging
+import os
 import re
 
 import service
@@ -16,6 +17,8 @@ import service
 log = logging.getLogger("post_talk")
 
 MAX_USER_TURNS = 6
+# 总问题来源开关：1=允许模型修正模板兜底的总问题（默认），0=维持旧行为（模板一旦写入就锁死）
+_CORE_FROM_MODEL = os.environ.get("CORE_QUESTION_FROM_MODEL", "1").strip() != "0"
 STAGES = ("open", "anchor", "stance", "opponent", "logic", "root", "close")
 _STAGE_ORDER = {name: i for i, name in enumerate(STAGES)}
 
@@ -252,6 +255,7 @@ def _fallback_intro(post):
         "comment_stance": comment_stance,
         "anchor": anchor,
         "core_question": core_question,
+        "core_question_source": "template",
     }
 
 
@@ -311,7 +315,12 @@ def intro(post, skill=""):
         if comment_stance not in ("multi", "single", "none"):
             comment_stance = fallback["comment_stance"]
         anchor = _txt(data.get("anchor"), 160) or fallback["anchor"]
-        core_question = _txt(data.get("core_question"), 120) or fallback["core_question"]
+        # B1：模型给的总问题要真正采用，并记下来源；空/过短才落到模板兜底。
+        core_question = _txt(data.get("core_question"), 120)
+        core_source = "model"
+        if not core_question or len(core_question.strip("。！？!?「」\"' ")) < 6:
+            core_question = fallback["core_question"]
+            core_source = "template"
         if not re.search(r"[？?]", core_question):
             core_question = core_question.rstrip("。！!") + "？"
         if str((post or {}).get("content_kind") or "") == "summary" and "摘要" not in reply:
@@ -325,6 +334,7 @@ def intro(post, skill=""):
             "comment_stance": comment_stance,
             "anchor": anchor,
             "core_question": core_question,
+            "core_question_source": core_source,
         }
     except Exception:
         log.exception("post talk intro failed")
@@ -521,6 +531,10 @@ def _agent_state(state):
 
 
 def _turn_system(skill, stage, state, allowed):
+    core_hint = ""
+    if _CORE_FROM_MODEL and (state or {}).get("core_question_source") != "model":
+        core_hint = ("7. 当前总问题是模板兜底句：本轮可在 state_delta.core_question "
+                     "给一句更贴这篇的总问题，只此一次；写入后不再改写。\n")
     return (
         "你是刘看山，正在和用户聊一篇单篇帖子。你现在执行的是项目 Skill「读帖共思」的 `%s` 阶段。"
         "Skill 是唯一的行为说明。\n"
@@ -537,10 +551,11 @@ def _turn_system(skill, stage, state, allowed):
         "3. 不默认每篇帖子都有立场；没有立场不写「作者这边/作者反方」；\n"
         "4. 用户不站队不追问站队；没有评论不硬造反方；\n"
         "5. 不替用户下结论，不写「你应该」「这说明你」；\n"
-        "6. 用户说停，立刻 close。\n\n"
+        "6. 用户说停，立刻 close。\n"
+        "%s\n"
         "【产品 Skill】\n"
         % (stage, " | ".join(allowed), stage, (state or {}).get("user_turns") or 0,
-           " / ".join(allowed), _agent_state(state))
+           " / ".join(allowed), _agent_state(state), core_hint)
         + str(skill or "")[:24000]
     )
 
@@ -579,6 +594,7 @@ def turn(state, text, post, skill=""):
     state.setdefault("comment_stance", _comment_stance(post))
     state.setdefault("anchor", _anchor_text(post, shape))
     state.setdefault("core_question", _core_question(shape))
+    state.setdefault("core_question_source", "template")
     if not text:
         return {"reply": "你可以只写一句：你现在的第一反应是什么。",
                 "done": False, "stage": state.get("stage") or "open", "state": state}
@@ -636,7 +652,16 @@ def turn(state, text, post, skill=""):
                     value = _txt(delta.get(key), 220)
                     if not value:
                         continue
-                    if key == "core_question" and state.get("core_question"):
+                    if key == "core_question":
+                        # B1：模板兜底的总问题允许模型改一次；模型给的总问题锁死，不再中途换题。
+                        if not _CORE_FROM_MODEL:
+                            continue
+                        if state.get("core_question_source") == "model":
+                            continue
+                        if len(value.strip("。！？!?「」\"' ")) < 6:
+                            continue
+                        state["core_question_source"] = "model"
+                        state["core_question"] = value
                         continue
                     state[key] = value
     except Exception:
