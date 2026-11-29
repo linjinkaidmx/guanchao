@@ -12,6 +12,17 @@ REMOTE_ROOT = "/home/ubuntu/tongzhou/backend"
 LOG_PATH = r"E:\tongzhou\backend\_deploy_debate.log"
 
 FILES = [
+    ("static/pc/favicon.ico", "static/pc/favicon.ico"),
+    ("static/pc/manifest.webmanifest", "static/pc/manifest.webmanifest"),
+    ("static/pc/img/app-icon-192.png", "static/pc/img/app-icon-192.png"),
+    ("static/pc/img/app-icon-512.png", "static/pc/img/app-icon-512.png"),
+    ("static/pc/img/apple-touch-icon.png", "static/pc/img/apple-touch-icon.png"),
+    ("static/pc/img/og-share.jpg", "static/pc/img/og-share.jpg"),
+    ("static/m/favicon.ico", "static/m/favicon.ico"),
+    ("static/m/manifest.webmanifest", "static/m/manifest.webmanifest"),
+    ("static/m/img/app-icon-192.png", "static/m/img/app-icon-192.png"),
+    ("static/m/img/app-icon-512.png", "static/m/img/app-icon-512.png"),
+    ("static/m/img/apple-touch-icon.png", "static/m/img/apple-touch-icon.png"),
     ("static/pc/index.html", "static/pc/index.html"),
     ("static/pc/me.html", "static/pc/me.html"),
     ("static/pc/hot.html", "static/pc/hot.html"),
