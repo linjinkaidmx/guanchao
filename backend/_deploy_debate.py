@@ -48,12 +48,14 @@ FILES = [
     ("comment_coach.py", "comment_coach.py"),
     ("comment_push.py", "comment_push.py"),
     ("comment_seed.py", "comment_seed.py"),
+    ("stance_library.py", "stance_library.py"),
     ("skill_loader.py", "skill_loader.py"),
     ("debate_engine.py", "debate_engine.py"),
     ("../.claude/skills/post-talk/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/post-talk/SKILL.md"),
     ("../.claude/skills/comment-coach/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/comment-coach/SKILL.md"),
     ("../.claude/skills/debate-side/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/debate-side/SKILL.md"),
     ("../.claude/skills/debate-judge/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/debate-judge/SKILL.md"),
+    ("../.claude/skills/thinking-lens/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/thinking-lens/SKILL.md"),
 ]
 
 
@@ -82,7 +84,7 @@ def main():
         client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         client.connect(HOST, 22, username=USER, password=pwd, timeout=20)
         lines.append("connected")
-        client.exec_command("mkdir -p /home/ubuntu/tongzhou/.claude/skills/post-talk /home/ubuntu/tongzhou/.claude/skills/comment-coach /home/ubuntu/tongzhou/.claude/skills/debate-side /home/ubuntu/tongzhou/.claude/skills/debate-judge", timeout=20)[1].read()
+        client.exec_command("mkdir -p /home/ubuntu/tongzhou/.claude/skills/post-talk /home/ubuntu/tongzhou/.claude/skills/comment-coach /home/ubuntu/tongzhou/.claude/skills/debate-side /home/ubuntu/tongzhou/.claude/skills/debate-judge /home/ubuntu/tongzhou/.claude/skills/thinking-lens", timeout=20)[1].read()
 
         # 上传前先把线上 py + skill 打包留底（保留最近 5 份），出问题可直接解包回滚
         backup_cmd = (

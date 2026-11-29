@@ -8,11 +8,16 @@
 - LLM 不可用时用确定性兜底，不让接口 500。
 """
 import logging
+import os
 import re
 
 import service
+import stance_library
 
 log = logging.getLogger("comment_coach")
+
+# 视角卡开关：1=评论共思里按话题检索并引用（默认），0=完全关闭
+_LENS_ENABLED = os.environ.get("LENS_LIBRARY", "1").strip() != "0"
 
 MAX_ROUNDS = 8
 STAGES = ("open", "stance", "opponent", "self", "event", "close")
@@ -491,7 +496,9 @@ def _turn_system(skill, stage, state, allowed):
         "2. 一个会话只有一个总问题，不得中途改写；\n"
         "3. 一次只做当前阶段的一件事，最多一个问题；\n"
         "4. 不排名、不投票、不诊断具体个人；先理解对方最强的一点，再说它解释不了什么；\n"
-        "5. 不替用户下结论；用户说停就 close。\n\n"
+        "5. 不替用户下结论；用户说停就 close；\n"
+        "6. 若给了【可引用的分析视角】，只能作为参照：先说「有一种分析视角认为」，"
+        "再说它解释不了什么，不得当成事实，不得据此替用户站位。\n\n"
         "【产品 Skill】\n" % (
             stage, _stage_task(stage), _txt((state or {}).get("core_question"), 110),
             " / ".join(allowed), _agent_state(state))
@@ -562,6 +569,13 @@ def turn(state, text, skill=""):
            _analysis_brief(analysis), _history_text(state), text, stage, exec_stage,
            guessed_position, guessed_id or "无")
     )
+    if _LENS_ENABLED:
+        lens = stance_library.render(
+            stance_library.pick(text + " " + str(state.get("post_title") or "")),
+            limit_chars=380)
+        if lens:
+            prompt += ("\n\n【可引用的分析视角】（只作参照，不是事实，也不是结论；"
+                       "引用时必须说清它解释不了什么）\n" + lens)
     reply = ""
     # C2：正则只作提示，模型明确给出的 position 才算数；模型没给才回落正则并标 rule
     position = guessed_position

@@ -192,5 +192,38 @@ class CommentCoachContractTest(unittest.TestCase):
         self.assertIn("代价该谁承担", out, "修剪把主句也删了")
 
 
+class LensLibraryContractTest(unittest.TestCase):
+    """视角卡：按话题检索、渲染必带盲点、字段齐全。"""
+
+    def test_pick_by_topic(self):
+        import stance_library
+        cards = stance_library.pick("35 岁被裁了，投简历两个月没人要")
+        self.assertTrue(cards, "年龄话题没命中任何卡")
+        self.assertEqual(cards[0]["id"], "age-costline")
+
+    def test_pick_empty_or_short(self):
+        import stance_library
+        self.assertEqual(stance_library.pick(""), [])
+        self.assertEqual(stance_library.pick("你好"), [])
+
+    def test_render_keeps_blindspot(self):
+        import stance_library
+        text = stance_library.render(stance_library.pick("天天加班，活越干越多"))
+        self.assertIn("解释不了", text, "渲染时把盲点丢了")
+        self.assertLessEqual(len(text), 420)
+
+    def test_cards_wellformed(self):
+        import stance_library
+        for card in stance_library.CARDS:
+            for key in ("id", "topics", "claim", "path", "blind", "quote", "source"):
+                self.assertIn(key, card, "卡 %s 缺字段 %s" % (card.get("id"), key))
+            self.assertTrue(card["topics"])
+            self.assertLessEqual(len(card["claim"]), 40, "主张过长，prompt 会超预算")
+
+    def test_lens_switch_wired(self):
+        import comment_coach
+        self.assertTrue(hasattr(comment_coach, "_LENS_ENABLED"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

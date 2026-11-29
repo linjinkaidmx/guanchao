@@ -639,3 +639,6 @@ body.pc-mode .pc-hot .pc-hot-item .a{padding-top:2px!important; color:#B99E7C!im
 body.pc-mode .pc-hot .pc-hot-item:last-child{border-bottom:0!important;}
 
 body.pc-mode .pc-rail-idle{display:none!important;}
+
+body.pc-mode .pc-rail::before,
+body.pc-mode .pc-rail::after{display:none!important;}
