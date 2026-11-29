@@ -83,6 +83,20 @@ def main():
         client.connect(HOST, 22, username=USER, password=pwd, timeout=20)
         lines.append("connected")
         client.exec_command("mkdir -p /home/ubuntu/tongzhou/.claude/skills/post-talk /home/ubuntu/tongzhou/.claude/skills/comment-coach /home/ubuntu/tongzhou/.claude/skills/debate-side /home/ubuntu/tongzhou/.claude/skills/debate-judge", timeout=20)[1].read()
+
+        # 上传前先把线上 py + skill 打包留底（保留最近 5 份），出问题可直接解包回滚
+        backup_cmd = (
+            "cd /home/ubuntu/tongzhou && mkdir -p .deploy_backup && "
+            "tar -czf .deploy_backup/backend_$(date +%Y%m%d_%H%M%S).tar.gz "
+            "backend/*.py backend/*.json .claude/skills 2>/dev/null; "
+            "ls -1t .deploy_backup/backend_*.tar.gz 2>/dev/null | tail -n +6 | xargs -r rm -f; "
+            "ls -1t .deploy_backup/backend_*.tar.gz 2>/dev/null | head -1"
+        )
+        stdin, stdout, stderr = client.exec_command(backup_cmd, timeout=60)
+        backup_name = stdout.read().decode("utf-8", "ignore").strip()
+        lines.append(f"backup={backup_name}")
+        print(lines[-1])
+
         sftp = paramiko.SFTPClient.from_transport(client.get_transport())
         for local_rel, remote_rel in FILES:
             local = os.path.join(LOCAL_ROOT, local_rel.replace("/", os.sep))
