@@ -1,0 +1,104 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<script>
+window.TZ_BASE=(location.pathname.indexOf('/tongzhou')===0?'/tongzhou':'');
+window.TZ_HOME=window.TZ_BASE ? window.TZ_BASE+'/' : '/pc/';
+document.write('<base href="'+(window.TZ_BASE||'')+'/pc/">');
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>帖子 · 观潮</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="kanshan-pet.css?v=20261125control1">
+<style>
+  :root{    --bg:#eef1f6; --card:#fff; --text:#1f2430; --sub:#7b8496; --border:#e6e9f2;
+    --primary:#2b5cff; --zhihu:#056de8;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",Arial,sans-serif;}
+  .sheet{min-height:100vh; background:var(--card); border-radius:22px 22px 0 0; overflow:hidden;
+    display:flex; flex-direction:column;}
+  .topbar{height:52px; flex:0 0 auto; display:flex; align-items:center; gap:10px; padding:0 14px;
+    border-bottom:1px solid var(--border); position:sticky; top:0; background:rgba(255,255,255,.96);
+    backdrop-filter:blur(8px); z-index:5;}
+  .back{width:34px; height:34px; border:none; background:transparent; font-size:20px; color:var(--text); cursor:pointer;}
+  .top-title{font-size:15px; font-weight:600;}
+  .src{margin-left:auto; font-size:12px; color:var(--zhihu); text-decoration:none;}
+  .content{flex:1 1 auto; overflow-y:auto; padding:16px 18px 130px;}
+  .p-title{font-size:20px; line-height:1.42; font-weight:700; margin:0 0 12px;}
+  .author{display:flex; align-items:center; gap:10px; margin-bottom:16px;}
+  .avatar{width:36px; height:36px; border-radius:50%; background:#dfe6f7; overflow:hidden;
+    display:flex; align-items:center; justify-content:center; font-size:12px; color:var(--sub); flex:0 0 auto;}
+  .avatar img{width:100%; height:100%; object-fit:cover; display:block;}
+  .a-name{font-size:14px; font-weight:600;}
+  .a-sub{font-size:12px; color:var(--sub); margin-top:2px;}
+  .stats{display:flex; gap:14px; font-size:12px; color:var(--sub); margin-bottom:16px;}
+  .body{font-size:16px; line-height:1.78; letter-spacing:.2px; word-break:break-word;}
+  .excerpt-note{font-size:12px; line-height:1.6; color:#8a6a2f; background:#fff8e8;
+    border-radius:9px; padding:8px 10px; margin-bottom:14px;}
+  .body p{margin:0 0 14px; white-space:pre-wrap;}
+  .divider{height:1px; background:var(--border); margin:20px 0 16px;}
+  .cm-title{font-size:15px; font-weight:700; margin:0 0 12px; display:flex; align-items:center; gap:6px;}
+  .cm{display:flex; gap:10px; padding:10px 0; border-bottom:1px dashed var(--border);}
+  .cm:last-child{border-bottom:none;}
+  .cm-av{width:30px; height:30px; border-radius:50%; background:#e9eefb; flex:0 0 auto;
+    display:flex; align-items:center; justify-content:center; font-size:12px; color:var(--sub);}
+  .cm-body{font-size:14px; line-height:1.62; color:#333a4a;}
+  .cm-name{display:block; font-size:12px; color:var(--sub); margin-bottom:3px;}
+  .empty{color:var(--sub); font-size:13px;}
+  .footer{position:fixed; left:0; right:0; bottom:0; padding:10px 16px calc(12px + env(safe-area-inset-bottom));
+    background:linear-gradient(180deg,rgba(255,255,255,0) 0%,#fff 26%); display:flex; align-items:flex-end; gap:12px;}
+  .mascot{width:64px; flex:0 0 auto; display:flex; flex-direction:column; align-items:center; gap:2px;
+    position:relative; cursor:pointer;}
+  .mascot-say{display:none; position:absolute; left:50%; bottom:74px; transform:translateX(-50%);
+    width:max-content; max-width:190px; padding:8px 11px; border-radius:14px; background:#fff;
+    border:1px solid rgba(0,0,0,.06); box-shadow:0 8px 24px rgba(20,20,20,.1);
+    color:#2b2b2b; font-size:13px; line-height:1.55; z-index:20; white-space:normal;}
+  .mascot-say.show{display:block;}
+  .mascot-say::after{content:""; position:absolute; left:50%; bottom:-5px; width:9px; height:9px;
+    margin-left:-4px; background:#fff; border-right:1px solid rgba(0,0,0,.06);
+    border-bottom:1px solid rgba(0,0,0,.06); transform:rotate(45deg); border-radius:2px;}
+  .mascot-img{width:60px; height:60px; border-radius:16px; background:#eef3ff; overflow:hidden;
+    display:flex; align-items:center; justify-content:center; font-size:26px;}
+  .mascot-img img{width:100%; height:100%; object-fit:contain; display:block;}
+  .mascot-tip{font-size:10px; color:var(--sub);}
+  .actions{flex:1 1 auto; display:flex; gap:10px;}
+  .btn{flex:1 1 0; height:44px; border-radius:22px; border:none; font-size:15px; font-weight:600; cursor:pointer;}
+  .btn-primary{background:var(--zhihu); color:#fff;}
+  .btn-ghost{background:#eef2ff; color:#2b5cff;}
+  .loading{padding:40px 18px; color:var(--sub); font-size:14px;}
+  .math-block{overflow-x:auto;overflow-y:hidden;padding:2px 0;margin:4px 0;}
+  .math-fallback{font-family:ui-monospace,Menlo,monospace;font-size:.92em;color:#7B5B4A;background:#FFF3EC;border-radius:5px;padding:1px 4px;word-break:break-all;}
+  .math-fallback-block{padding:2px 0;}
+  .math-error{color:#8A6A4F;background:#FFF7E8;}
+</style>
+<link rel="stylesheet" href="zhihu-theme.css?v=20261118d">
+</head>
+<body>
+<div class="sheet">
+  <div class="topbar">
+    <button class="back" id="back">‹</button>
+    <span class="top-title" id="topTitle">帖子</span>
+    <span class="src" id="srcTag" style="color:#7b8496;">站内试读</span>
+    <a class="src" id="srcLink" href="#" target="_blank" rel="noopener">知乎 ↗</a>
+  </div>
+  <div class="content" id="content"><div class="loading">正在打开帖子…</div></div>
+  <div class="footer">
+    <div class="mascot">
+      <div class="mascot-img" id="mascot"><span>🦊</span></div>
+      <span class="mascot-tip">看山陪你读</span>
+    </div>
+    <div class="actions">
+      <button class="btn btn-ghost" id="btnBack">回到对话</button>
+      <a class="btn btn-primary" id="btnOrigin" href="#" target="_blank" rel="noopener"
+         style="display:flex;align-items:center;justify-content:center;text-decoration:none;">去知乎读原文</a>
+    </div>
+  </div>
+</div>
+<script src="vendor/katex/katex.min.js"></script>
+<script src="post.js?v=20261129guangchao1"></script>
+<script src="kanshan-pet-v5.js?v=20261129guangchao1"></script>
+</body>
+</html>

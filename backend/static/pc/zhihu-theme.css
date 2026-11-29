@@ -1,0 +1,80 @@
+/* 观潮 · 配色层（只改颜色，不改组件形态） */
+
+:root{
+  --bg:#f6f7f9;
+  --surface:#ffffff;
+  --surface-soft:#f2f3f5;
+  --card:#ffffff;
+  --ink:#121212;
+  --ink-2:#646464;
+  --muted:#8590a6;
+  --line:rgba(18,18,18,.08);
+  --border:rgba(18,18,18,.08);
+  --text:#121212;
+  --text-2:#646464;
+  --ai-bubble:#ffffff;
+  --user-bubble:#eaf3ff;
+  --focus:#0084ff;
+  --focus-soft:#eaf3ff;
+  --accent:#0084ff;
+  --accent-soft:#eaf3ff;
+  --primary:#0084ff;
+  --primary-soft:#eaf3ff;
+  --zhihu:#0084ff;
+  --success:#2f7d4a;
+  --danger:#e5484d;
+}
+
+body{background:var(--bg); color:var(--ink);}
+
+/* 品牌环和选中态只换颜色 */
+.brand-ring{border-color:var(--focus);}
+.icon-btn,.brand-pill,.menu-back,.search-back,.search-clear{color:var(--ink);}
+.input-field::placeholder,.search-input::placeholder{color:#a3a3a0;}
+.search-input::placeholder{color:#8a94a6;}
+
+/* 消息、引用、搜索里的暖色换成蓝灰 */
+.row.ai .bubble{background:var(--ai-bubble); color:var(--ink);}
+.row.user .bubble{background:var(--user-bubble); color:var(--ink);}
+.quote-who{color:#056de8;}
+.quote-text{color:var(--ink-2);}
+.bubble-quote{background:var(--focus-soft); color:#455a75;}
+.bubble-quote .bq-who{color:#056de8;}
+.search-who.ai{background:var(--focus-soft); color:#056de8;}
+.search-snippet mark{background:var(--focus-soft); color:#056de8;}
+.search-tab.active{background:var(--focus); border-color:var(--focus); color:#fff;}
+.sc-src{color:#5f5f5c;}
+.sc-cta{color:var(--ink);}
+
+/* 主操作按钮只换底色 */
+.send-btn{background:var(--focus); color:#fff;}
+.ask-other button{background:var(--focus); color:#fff;}
+.confirm-delete{background:var(--danger); color:#fff;}
+.msg-action-item.danger{color:var(--danger);}
+.retry-btn{background:#ff4d4f; color:#fff;}
+.retry-text{color:#a0443c;}
+
+/* 专注、足迹、拍题、帖子：保留原按钮形状，只换强调色 */
+.empty-btn,.empty-actions button,.btn-primary,.zh-btn,.capture-card .btn-primary{background:var(--focus); color:#fff;}
+.btn-ghost{background:var(--focus-soft); color:#056de8;}
+.btn-ghost:hover{background:#dbeaff;}
+.base-chip.on,.fchip.on,.range-tab.on,.search-tab.active{
+  background:var(--focus); border-color:var(--focus); color:#fff;
+}
+.chip{color:#056de8; background:var(--focus-soft); border-color:#d6e9ff;}
+.card-idx{background:var(--focus-soft); color:#056de8;}
+.card-title .dot{background:var(--focus);}
+.wrong-meta .src{color:var(--focus);}
+.d-label{color:var(--focus);}
+.tag-sub{background:var(--focus-soft); color:var(--focus);}
+
+/* 专注页：橙色渐变/hit 光晕换蓝，尺寸和阴影不动 */
+#focusReader .dur-chip.on{background:var(--focus); border-color:var(--focus); color:#fff;}
+#focusReader .subj-fill{background:linear-gradient(90deg,var(--focus),#69b3ff);}
+#focusReader .subj-row.hit .subj-bar{
+  box-shadow:0 0 0 2px rgba(0,132,255,.12), 0 0 16px rgba(0,132,255,.18);
+}
+#focusReader .pomo-btn.btn-start{background:var(--focus); color:#fff;}
+#focusReader .quiz-btn,#focusReader .plan-empty .go-btn,#focusReader .add-row button{
+  background:var(--focus); color:#fff;
+}

@@ -1,0 +1,643 @@
+# -*- coding: utf-8 -*-
+"""读帖共思：单篇帖子回到对话页后的多轮思辨会话。
+
+边界：
+- 一次只聊一篇帖子；只使用标题/正文或摘要，以及系统给的评论观点；
+- Agent 按 post-talk Skill 判断帖子类型、锚点、用户定位、论证链和根源；
+- 代码只做阶段校验、状态记录和确定性兜底，不替 Agent 写分析；
+- 有立场才拆立场，有站队才问站队；没有立场不硬造，没有评论不硬造反方；
+- 最多 6 轮用户发言，说够就收；结束时回扣唯一总问题，给出带条件的答案。
+"""
+import logging
+import re
+
+import service
+
+log = logging.getLogger("post_talk")
+
+MAX_USER_TURNS = 6
+STAGES = ("open", "anchor", "stance", "opponent", "logic", "root", "close")
+_STAGE_ORDER = {name: i for i, name in enumerate(STAGES)}
+
+_STOP_RE = re.compile(
+    r"(不想聊|别问了|先到这里|先到这|算了|不聊了|停止|结束吧|够了|可以了|就到这|直接给答案|说结论|别绕了)"
+)
+_QUESTION_RE = re.compile(r"(求助|想问|有没有人|怎么办|该怎么|该不该|能不能帮我|怎么选|正常吗)")
+_CLAIM_RE = re.compile(
+    r"(我认为|我觉得|在我看来|本质上|说到底|说明了|意味着|应该|必须|不应该|不能|"
+    r"正确|错误|真正的问题|问题在于|而在于|不是.{0,20}而是)"
+)
+_STRONG_CLAIM_RE = re.compile(
+    r"(我认为|我觉得|在我看来|本质上|说到底|真正的问题|问题在于|而在于|不是.{0,20}而是)"
+)
+_EXPERIENCE_RE = re.compile(
+    r"(我的|当时|后来|那年|那天|我才发现|亲身|经历过|我遇到|我经历|我身边)"
+)
+_INFO_RE = re.compile(r"(方法|步骤|数据|测评|推荐|清单|对比|教程|指南|原理|技巧|结论|样本|实测)")
+_EVENT_RE = re.compile(r"(近日|据报道|发生|事件|回应|通报|警方|公司|时间|现场|当事人|新闻)")
+
+_OPEN_QUESTIONS = {
+    "event": "你读完最在意的是哪一环？",
+    "claim": "你读完最想先拆的是他的结论，还是他的理由？",
+    "experience": "你读完最在意的是这段经历本身，还是它想说明的结论？",
+    "information": "你读完最想先确认的是它的可靠性，还是适用边界？",
+    "question": "你读完最在意的是作者卡住的那一步吗？",
+}
+
+_CORE_QUESTIONS = {
+    "event": "这件事最该先被解释清楚的是哪一环？",
+    "claim": "作者这个结论，真能从他给的材料里推出来吗？",
+    "experience": "这段经历能支持作者想下的结论吗，还是只能说明一个个案？",
+    "information": "这个结论或者方法，在什么条件下成立，边界在哪？",
+    "question": "这个问题真正卡住的，是信息、目标，还是代价？",
+}
+
+
+def _txt(value, limit=300):
+    if isinstance(value, (list, tuple)):
+        value = "；".join(str(x).strip() for x in value if str(x).strip())
+    text = re.sub(r"\s+", " ", str(value or "")).strip()
+    text = re.sub(r"\[\d+\]", "", text)
+    text = re.sub(r"([。！？!?])\1+", r"\1", text)
+    text = re.sub(r"(?<=[。！？])\s+", "", text)
+    return text[:limit]
+
+
+def _sentence_cut(text, limit=60):
+    s = _txt(text, limit + 12)
+    if len(s) <= limit:
+        return s
+    parts = re.split(r"(?<=[。！？；])", s)
+    out = ""
+    for part in parts:
+        if len(out) + len(part) > limit:
+            break
+        out += part
+    return (out or s[:limit]).strip()
+
+
+def _clean_title(post):
+    title = _txt((post or {}).get("title"), 100)
+    title = re.sub(r"\s*[-—|]\s*知乎.*$", "", title).strip()
+    return re.sub(r"[。！？!?]+$", "", title).strip() or "这篇帖子"
+
+
+def _body(post, limit=2600):
+    return _txt((post or {}).get("content") or (post or {}).get("summary"), limit)
+
+
+def _post_sentence(post, limit=55):
+    body = _body(post, 1200)
+    parts = [x.strip() for x in re.split(r"(?<=[。！？])", body) if len(x.strip()) >= 12]
+    return _sentence_cut(parts[0] if parts else _clean_title(post), limit)
+
+
+def _comment_views(post):
+    try:
+        import comment_view
+        return ((comment_view.analysis(post) or {}).get("views") or [])
+    except Exception:
+        return []
+
+
+def _view_text(view):
+    label = _txt((view or {}).get("label"), 30)
+    one_line = _txt((view or {}).get("one_line"), 80)
+    if label and one_line:
+        return "「%s」：%s" % (label, one_line)
+    return one_line or label
+
+
+def _brief(post, limit=2600, include_views=False):
+    title = _clean_title(post)
+    body = _body(post, limit)
+    kind = str((post or {}).get("content_kind") or "").strip()
+    text = "标题：%s\n类型：%s\n正文或摘要：%s" % (title, kind or "未知", body)
+    if include_views:
+        views = _comment_views(post)
+        if views:
+            lines = ["评论观点（只作背景，不要复述成结论）："]
+            for v in views[:4]:
+                lines.append("- %s" % _view_text(v))
+            text += "\n\n" + "\n".join(lines)
+    return text
+
+
+def _classify_post(post):
+    """按作者写这篇的主要意图判断类型；只用于内部选锚点。"""
+    title = _clean_title(post)
+    body = _body(post, 1200)
+    head = title + "。" + body[:500]
+    if _QUESTION_RE.search(head):
+        return "question"
+    if _STRONG_CLAIM_RE.search(head):
+        return "claim"
+    claim_hits = len(_CLAIM_RE.findall(head))
+    info_hits = len(_INFO_RE.findall(head))
+    exp_hits = len(_EXPERIENCE_RE.findall(head))
+    event_hits = len(_EVENT_RE.findall(head))
+    if claim_hits >= 2:
+        return "claim"
+    if info_hits >= 2 and info_hits > exp_hits:
+        return "information"
+    if exp_hits >= 2 and exp_hits >= event_hits:
+        return "experience"
+    if event_hits >= 1:
+        return "event"
+    if claim_hits >= 1:
+        return "claim"
+    return "event"
+
+
+def _post_stance(post, shape):
+    body = _body(post, 800)
+    if shape == "claim":
+        return "clear"
+    if shape == "experience":
+        return "implicit"
+    if shape == "information" and re.search(r"(应该|最好|推荐|必须|结论是|说明)", body):
+        return "implicit"
+    return "none"
+
+
+def _comment_stance(post):
+    views = _comment_views(post)
+    if len(views) >= 2:
+        return "multi"
+    if len(views) == 1:
+        return "single"
+    return "none"
+
+
+def _claim_sentence(post):
+    body = _body(post, 800)
+    for part in re.split(r"(?<=[。！？])", body):
+        part = part.strip()
+        if part and _CLAIM_RE.search(part):
+            return _sentence_cut(part, 62)
+    return _post_sentence(post, 62)
+
+
+def _anchor_text(post, shape):
+    title = _clean_title(post)
+    if shape == "claim":
+        return "作者的主张是：%s" % _claim_sentence(post).rstrip("。！？!?")
+    if shape == "experience":
+        return "作者讲的是自己经历：%s，想说明一个结论" % _post_sentence(post, 48).rstrip("。！？!?")
+    if shape == "information":
+        return "这篇给出的是：%s，重点在方法和适用条件" % _post_sentence(post, 52).rstrip("。！？!?")
+    if shape == "question":
+        return "作者真正想问的是：%s" % _sentence_cut(title, 42).rstrip("。！？!?")
+    return "作者没有明显站边，重点在陈述：%s" % _post_sentence(post, 52).rstrip("。！？!?")
+
+
+def _core_question(shape):
+    return _CORE_QUESTIONS.get(shape) or _CORE_QUESTIONS["event"]
+
+
+def _open_question(shape):
+    return _OPEN_QUESTIONS.get(shape) or _OPEN_QUESTIONS["event"]
+
+
+def _fallback_intro(post):
+    shape = _classify_post(post)
+    post_stance = _post_stance(post, shape)
+    comment_stance = _comment_stance(post)
+    anchor = _anchor_text(post, shape)
+    core_question = _core_question(shape)
+    title = _clean_title(post)
+    body = _body(post, 900)
+    views = _comment_views(post)
+    view_hint = ""
+    if comment_stance == "multi":
+        labels = "、".join("「%s」" % _txt(v.get("label"), 14) for v in views[:2])
+        view_hint = "评论里大致有%s两种反应，先放着，不急着选。" % labels
+    elif comment_stance == "single":
+        view_hint = "评论里还有一种反应是「%s」。" % _txt(views[0].get("label"), 18)
+    if str((post or {}).get("content_kind") or "") == "summary":
+        summary = _sentence_cut(body, 70) if body else "我这边只拿到了标题和摘要。"
+        reply = "这篇我这边只读到摘要：%s。%s。%s" % (summary, anchor, view_hint)
+    else:
+        sentences = [x.strip() for x in re.split(r"(?<=[。！？])", body) if len(x.strip()) >= 12]
+        summary = _sentence_cut("".join(sentences[:2]), 70) if sentences else _sentence_cut(title, 40)
+        reply = "刚看完《%s》。这篇主要在讲：%s。%s。%s" % (
+            _sentence_cut(title, 46), summary, anchor, view_hint)
+    reply = "%s真正要回答的是「%s」。%s" % (reply, core_question.rstrip("？?！!"), _open_question(shape))
+    return {
+        "reply": _txt(reply, 300),
+        "stage": "open",
+        "done": False,
+        "post_shape": shape,
+        "post_stance": post_stance,
+        "comment_stance": comment_stance,
+        "anchor": anchor,
+        "core_question": core_question,
+    }
+
+
+def _intro_system(skill):
+    return (
+        "你是刘看山。用户刚从阅读器点「和看山聊聊」，现在在对话页。\n"
+        "严格按项目 Skill 的 open 阶段执行：先判断帖子类型（event/claim/experience/information/question），"
+        "再选锚点；如果作者没有明显立场，不要硬造「作者这边」。"
+        "用 1—2 句概括这篇在讲什么；如果系统给了评论观点，只用一句话点出 1—2 个说法作为参照；"
+        "然后抛出唯一总问题（用「」写成陈述句，不写问号），最后只问一个交互问题。\n"
+        "只输出 JSON，不要 Markdown、不要解释：\n"
+        '{"reply":"一条消息，220字内，只能有一个问号",'
+        '"post_shape":"event|claim|experience|information|question",'
+        '"post_stance":"clear|implicit|none",'
+        '"comment_stance":"multi|single|none",'
+        '"anchor":"一句话",'
+        '"core_question":"唯一总问题"}\n\n'
+        "硬边界：\n"
+        "1. 只使用帖子标题、正文/摘要和系统给的评论观点，不补外部事实、数字、人物；\n"
+        "2. 如果类型是 summary，必须说明「我这边只读到摘要」，不假装读过全文；\n"
+        "3. 评论观点只作参照，不冒充原文事实；不一次倒完，不列点，不写成「正方 / 反方」；\n"
+        "4. 不默认每篇帖子都有立场；没有立场就锚定事件、经历、信息或问题；\n"
+        "5. 不逼用户必须选边；开场只问「你读完最在意哪一点」这一类问题，不问「你支持哪一边」；\n"
+        "6. 不要出现「辩论、反方、输赢、想法卡」。\n\n"
+        "【产品 Skill】\n" + str(skill or "")[:24000]
+    )
+
+
+def intro(post, skill=""):
+    """生成一条开场消息：类型 + 锚点 + 唯一总问题 + 一个开放问题。"""
+    fallback = _fallback_intro(post)
+    if not _body(post, 300):
+        return fallback
+    try:
+        raw = service.chat_text(
+            [{"role": "system", "content": _intro_system(skill)},
+             {"role": "user", "content": "请为这篇帖子写开场：\n" + _brief(post, include_views=True)}],
+            temperature=0.55,
+            slot=getattr(service, "COMPANION_AUX_SLOT", None),
+            timeout=50,
+        )
+        data = service.extract_json(raw or "") or {}
+        if not isinstance(data, dict):
+            return fallback
+        reply = _txt(data.get("reply"), 260)
+        if not reply or ("？" not in reply and "?" not in reply):
+            return fallback
+        if (reply.count("？") + reply.count("?")) > 1:
+            return fallback
+        shape = str(data.get("post_shape") or "").strip()
+        if shape not in ("event", "claim", "experience", "information", "question"):
+            shape = fallback["post_shape"]
+        post_stance = str(data.get("post_stance") or "").strip()
+        if post_stance not in ("clear", "implicit", "none"):
+            post_stance = fallback["post_stance"]
+        comment_stance = str(data.get("comment_stance") or "").strip()
+        if comment_stance not in ("multi", "single", "none"):
+            comment_stance = fallback["comment_stance"]
+        anchor = _txt(data.get("anchor"), 160) or fallback["anchor"]
+        core_question = _txt(data.get("core_question"), 120) or fallback["core_question"]
+        if not re.search(r"[？?]", core_question):
+            core_question = core_question.rstrip("。！!") + "？"
+        if str((post or {}).get("content_kind") or "") == "summary" and "摘要" not in reply:
+            reply = "这篇我这边只读到摘要。" + reply
+        return {
+            "reply": reply,
+            "stage": "open",
+            "done": False,
+            "post_shape": shape,
+            "post_stance": post_stance,
+            "comment_stance": comment_stance,
+            "anchor": anchor,
+            "core_question": core_question,
+        }
+    except Exception:
+        log.exception("post talk intro failed")
+    return fallback
+
+
+def _position_from_text(text):
+    t = str(text or "")
+    if re.search(r"(不站|都不站|都不靠|没想好|都有道理|不选|中立|只看分析|不想选)", t):
+        return "none"
+    if re.search(r"(第三种|另一个角度|我有别的|不完全同意|还有别的)", t):
+        return "third"
+    if re.search(r"(作者说得对|认同作者|支持作者|楼主说得对|原文说得对|他说得对)", t):
+        return "author"
+    if re.search(r"(评论|另一个说法|反对作者|不认同作者|评论区|另一边)", t):
+        return "comment"
+    return "unknown"
+
+
+def _anchor_fallback(state, text, post):
+    claim = _sentence_cut(text, 42).rstrip("。！？!?")
+    anchor = _txt((state or {}).get("anchor"), 120) or _anchor_text(
+        post, (state or {}).get("post_shape") or _classify_post(post))
+    views = _comment_views(post)
+    if (state or {}).get("post_stance") == "none":
+        if len(views) >= 2:
+            tail = "你更接受评论里的哪一种解释？也可以说都还没说服你。"
+        elif len(views) == 1:
+            tail = "你更接受评论里的这种解释，还是觉得它也没说到根上？"
+        else:
+            tail = "你更觉得这篇说清楚了，还是还差一步？"
+        if claim:
+            return "你抓到的是「%s」。这篇的锚点是「%s」。先把它放住：%s" % (claim, anchor, tail)
+        return "这篇的锚点是「%s」。先把它放住：%s" % (anchor, tail)
+    if claim:
+        return ("你抓到的是「%s」。这篇的锚点是「%s」。先把它放住："
+                "你更靠作者这个判断，还是评论里另一种解释？也可以都不靠。" % (claim, anchor))
+    return "这篇的锚点是「%s」。你更靠作者这个判断，还是评论里另一种解释？也可以都不靠。" % anchor
+
+
+def _stance_fallback(state, text, post):
+    position = _position_from_text(text)
+    if position == "author":
+        state["user_position"] = "author"
+        return "你更靠作者。那你最不认同评论里哪一种说法？"
+    if position == "comment":
+        state["user_position"] = "comment"
+        return "你更靠评论里的这一边。那你最不认同作者哪一点？"
+    if position == "third":
+        state["user_position"] = "third"
+        return "你这个说法，和作者、评论两边分别差在哪？"
+    if position == "none":
+        state["user_position"] = "none"
+        return "不站也行。你不站，是因为两边都有道理，还是因为这篇没把关键一环说清？"
+    state["user_position"] = state.get("user_position") or "unknown"
+    return "先把位置放一边。你觉得这篇最没说服你的是哪一步？"
+
+
+def _pick_unseen_view(state, views):
+    used = " ".join(str(t.get("text") or "") for t in ((state or {}).get("turns") or [])
+                    if isinstance(t, dict))
+    for v in views:
+        label = str(v.get("label") or "")
+        if label and label not in used:
+            return v
+    return views[0] if views else None
+
+
+def _opponent_fallback(state, text, post):
+    views = _comment_views(post)
+    position = (state or {}).get("user_position") or _position_from_text(text)
+    if position in ("none", "unknown"):
+        if len(views) >= 2:
+            a, b = views[0], views[1]
+            return ("这两边各有站得住的地方：一边在担心「%s」，另一边在追问「%s」。"
+                    "它们各自最容易跳过的是对方最在意的那笔代价。这几边各自的盲点，你更在意哪一个？"
+                    % (_txt(a.get("one_line") or a.get("label"), 42),
+                       _txt(b.get("one_line") or b.get("label"), 42)))
+        if views:
+            v = views[0]
+            return ("评论里主要是「%s」。它最强的是把一个真实担心说出来了，"
+                    "但容易把这一种担心推成全部。这个解释你认吗？"
+                    % _txt(v.get("one_line") or v.get("label"), 56))
+        return ("这篇没有明显的对面，也不硬造一个。文本内部有个缺口：它没有回应"
+                "「如果前提不成立，结论还成不成立」。这个缺口你认吗？")
+    if position == "author":
+        v = _pick_unseen_view(state, views)
+        if v:
+            return ("评论里有一种说法是「%s」。它最强的是把一个真实代价摆了出来，"
+                    "但容易跳过作者已经给出的那部分事实。这个解释你认吗？"
+                    % _txt(v.get("one_line") or v.get("label"), 56))
+        return ("作者这一边最强的，是把一个常被忽略的点说出来了；但它最容易跳过"
+                "「这个判断在别的条件下还成不成立」。这个盲点你认吗？")
+    if position == "third":
+        return ("你这个第三种说法，最强的是把两边都漏掉的那笔代价提出来了；"
+                "但它自己还要回答「这笔代价具体由谁承担」。这个解释你认吗？")
+    if not views:
+        return ("作者这边最强的是「%s」，但文本内部最容易跳过的是"
+                "「如果前提不成立，结论还成不成立」这个反例。这个缺口你认吗？"
+                % (_txt((state or {}).get("anchor"), 56) or "这篇的核心判断"))
+    return ("作者这边最强的是「%s」，但最容易跳过的是评论里反复出现的那笔代价。"
+            "这个解释你认吗？" % (_txt((state or {}).get("anchor"), 56) or "这篇的核心判断"))
+
+
+def _logic_fallback(state, text, post):
+    shape = (state or {}).get("post_shape") or _classify_post(post)
+    anchor = _txt((state or {}).get("anchor"), 100) or _anchor_text(post, shape)
+    quote = _post_sentence(post, 48)
+    if shape == "claim":
+        return ("这篇的论证链大致是：从「%s」推到「%s」。中间最容易断的一步，"
+                "是把一个局部证据当成普遍结论。这条论证里，你觉得最不稳的是哪一步？"
+                % (quote, anchor))
+    if shape == "experience":
+        return ("作者从「%s」这一个个案，推到「%s」。中间少了「换一个人、换一个环境还成不成立」这一步。"
+                "这条论证里，你觉得最不稳的是哪一步？" % (quote, anchor))
+    if shape == "information":
+        return ("这个结论依赖「%s」这个条件，但原文没有把适用边界说满。"
+                "这条论证里，你觉得最不稳的是哪一步？" % quote)
+    if shape == "question":
+        return ("作者把问题写成「%s」，但真正卡住的可能是目标本身冲突，不是信息不够。"
+                "这条论证里，你觉得最不稳的是哪一步？" % quote)
+    return ("这件事的事实链是「%s」，但归因时容易把「同时发生」直接当成「因此导致」。"
+            "这条论证里，你觉得最不稳的是哪一步？" % quote)
+
+
+def _root_fallback(state, post):
+    return ("再往下，这类说法之所以有市场，是因为它回应了一种真实担心；"
+            "但它真正的代价，往往落在那些没有机会在评论区说话的人身上。"
+            "如果按它的逻辑走到底，问题可能只是被往后推了一步。"
+            "这个根源判断，你觉得哪一环还没被算进去？")
+
+
+def _fallback_answer(state, post):
+    shape = (state or {}).get("post_shape") or _classify_post(post)
+    if shape == "claim":
+        return "这个结论只在它给出的材料能覆盖的范围内成立；超出这个范围，它就得降级成一种可能"
+    if shape == "experience":
+        return "这段经历能说明作者自己遇到了什么，但不能单独证明所有人都如此"
+    if shape == "information":
+        return "这个方法在原文说到的条件下可用；出了这个边界，就要重新验证"
+    if shape == "question":
+        return "作者真正卡住的不是信息不够，而是目标之间还没有排先后"
+    return "这件事最该先解释的是机制和代价分配，而不是先判哪一方好坏"
+
+
+def _close_reply(state, text, post):
+    state = state if isinstance(state, dict) else {}
+    shape = state.get("post_shape") or _classify_post(post)
+    core = _txt(state.get("core_question"), 120) or _core_question(shape)
+    core = core.rstrip("。！!") or _core_question(shape)
+    if not re.search(r"[？?]", core):
+        core += "？"
+    answer = _txt(state.get("answer"), 160) or _fallback_answer(state, post)
+    answer = answer.rstrip("。！？!?")
+    gap = _txt(state.get("argument_gap"), 100)
+    if gap:
+        because = "最不稳的一步是「%s」" % gap
+    else:
+        because = "这篇的材料只能把结论推到这一步"
+    return ("回到开头那个问题：「%s」我的答案是：%s，因为%s。"
+            "这个答案的前提是这篇给出的事实成立；如果前提变了，它就要改。"
+            "还没解决的是：那笔代价最后由谁承担，这篇没有说清。" % (core, answer, because))
+
+
+def _next_stage(stage):
+    stage = str(stage or "open")
+    if stage in ("listen",):
+        return "anchor"
+    if stage in ("deepen",):
+        return "logic"
+    idx = _STAGE_ORDER.get(stage, 0)
+    if idx >= len(STAGES) - 1:
+        return "close"
+    return STAGES[idx + 1]
+
+
+def _allowed_next(stage):
+    nxt = _next_stage(stage)
+    return (nxt,) if nxt != "close" else ("close",)
+
+
+def _agent_state(state):
+    state = state if isinstance(state, dict) else {}
+    parts = [
+        "stage=%s" % (state.get("stage") or "open"),
+        "user_turns=%s" % (state.get("user_turns") or 0),
+    ]
+    for key in ("post_shape", "post_stance", "comment_stance", "anchor", "core_question",
+                "user_position", "user_view", "opponent_view", "argument_gap", "root", "answer"):
+        value = _txt(state.get(key), 180)
+        if value:
+            parts.append("%s=%s" % (key, value))
+    return "；".join(parts)
+
+
+def _turn_system(skill, stage, state, allowed):
+    return (
+        "你是刘看山，正在和用户聊一篇单篇帖子。你现在执行的是项目 Skill「读帖共思」的 `%s` 阶段。"
+        "Skill 是唯一的行为说明。\n"
+        "只输出 JSON，不要 Markdown、不要解释：\n"
+        '{"reply":"一条消息，160字内，最多一个问句","next_stage":"%s",'
+        '"done":false,"state_delta":{"post_shape":"","post_stance":"","comment_stance":"",'
+        '"anchor":"","core_question":"","user_position":"","user_view":"","opponent_view":"",'
+        '"argument_gap":"","root":"","answer":""}}\n\n'
+        "当前阶段：%s；用户已发言：%s；允许的 next_stage：%s\n"
+        "已记录的对话状态：%s\n\n"
+        "硬边界：\n"
+        "1. 只使用帖子原标题、正文/摘要和系统给的评论观点，不补外部事实、数字、人物；\n"
+        "2. 一次只做当前阶段的一件事，一次最多一个问题；\n"
+        "3. 不默认每篇帖子都有立场；没有立场不写「作者这边/作者反方」；\n"
+        "4. 用户不站队不追问站队；没有评论不硬造反方；\n"
+        "5. 不替用户下结论，不写「你应该」「这说明你」；\n"
+        "6. 用户说停，立刻 close。\n\n"
+        "【产品 Skill】\n"
+        % (stage, " | ".join(allowed), stage, (state or {}).get("user_turns") or 0,
+           " / ".join(allowed), _agent_state(state))
+        + str(skill or "")[:24000]
+    )
+
+
+def _history_text(state):
+    lines = []
+    for t in (state or {}).get("turns") or []:
+        if not isinstance(t, dict):
+            continue
+        role = "用户" if t.get("role") == "user" else "看山"
+        lines.append("%s：%s" % (role, _txt(t.get("text"), 240)))
+    return "\n".join(lines[-10:]) or "（还没有对话）"
+
+
+def _fallback_for_stage(stage, state, text, post):
+    if stage == "anchor":
+        return _anchor_fallback(state, text, post)
+    if stage == "stance":
+        return _stance_fallback(state, text, post)
+    if stage == "opponent":
+        return _opponent_fallback(state, text, post)
+    if stage == "logic":
+        return _logic_fallback(state, text, post)
+    if stage == "root":
+        return _root_fallback(state, post)
+    return _close_reply(state, text, post)
+
+
+def turn(state, text, post, skill=""):
+    """处理一轮用户回答，返回 reply/done/stage/state。"""
+    text = _txt(text, 600)
+    state = state if isinstance(state, dict) else {}
+    shape = state.get("post_shape") or _classify_post(post)
+    state.setdefault("post_shape", shape)
+    state.setdefault("post_stance", _post_stance(post, shape))
+    state.setdefault("comment_stance", _comment_stance(post))
+    state.setdefault("anchor", _anchor_text(post, shape))
+    state.setdefault("core_question", _core_question(shape))
+    if not text:
+        return {"reply": "你可以只写一句：你现在的第一反应是什么。",
+                "done": False, "stage": state.get("stage") or "open", "state": state}
+
+    stage = state.get("stage") or "open"
+    if stage == "close":
+        return {"reply": "这篇先聊到这里。你要是想接着看别的帖子，再喊我。",
+                "done": True, "stage": "close", "state": state}
+
+    state.setdefault("turns", []).append({"role": "user", "text": text})
+    state["user_claim"] = text[:180]
+    state.setdefault("claims", []).append(text[:180])
+    turns = int(state.get("user_turns") or 0) + 1
+    state["user_turns"] = turns
+
+    if _STOP_RE.search(text):
+        state["stage"] = "close"
+        reply = _close_reply(state, text, post)
+        state.setdefault("turns", []).append({"role": "assistant", "text": reply})
+        return {"reply": reply, "done": True, "stage": "close", "state": state}
+
+    if turns >= MAX_USER_TURNS:
+        exec_stage = "close"
+        allowed = ("close",)
+    else:
+        exec_stage = _next_stage(stage)
+        allowed = _allowed_next(exec_stage)
+
+    done = exec_stage == "close"
+    fallback = _fallback_for_stage(exec_stage, state, text, post)
+
+    prompt = (
+        "帖子资料：\n%s\n\n之前的对话：\n%s\n\n用户刚说：%s\n\n"
+        "用户回答的是上一条「%s」阶段的问题；本轮请执行「%s」阶段，"
+        "只做这一件事。next_stage 由系统决定，不要跳阶段。"
+        % (_brief(post, include_views=True), _history_text(state), text, stage, exec_stage)
+    )
+    reply = ""
+    try:
+        raw = service.chat_text(
+            [{"role": "system", "content": _turn_system(skill, exec_stage, state, allowed)},
+             {"role": "user", "content": prompt}],
+            temperature=0.65,
+            slot=getattr(service, "COMPANION_AUX_SLOT", None),
+            timeout=50,
+        )
+        data = service.extract_json(raw or "") or {}
+        if isinstance(data, dict):
+            reply = _txt(data.get("reply"), 260)
+            delta = data.get("state_delta")
+            if isinstance(delta, dict):
+                for key in ("post_shape", "post_stance", "comment_stance", "anchor",
+                            "core_question", "user_position", "user_view", "opponent_view",
+                            "argument_gap", "root", "answer"):
+                    value = _txt(delta.get(key), 220)
+                    if not value:
+                        continue
+                    if key == "core_question" and state.get("core_question"):
+                        continue
+                    state[key] = value
+    except Exception:
+        log.exception("post talk turn failed")
+    if not reply:
+        reply = fallback
+    if exec_stage != "close" and (reply.count("？") + reply.count("?")) > 1:
+        reply = fallback
+    if exec_stage == "close" and not re.search(r"(答案是|我的答案|回到开头|回到.*问题)", reply):
+        reply = _close_reply(state, text, post)
+
+    state["stage"] = exec_stage
+    done = exec_stage == "close"
+    state.setdefault("turns", []).append({"role": "assistant", "text": reply})
+    return {"reply": reply, "done": done, "stage": exec_stage, "state": state}
+
+
+def end(state, post):
+    """用户或页面主动收束：给一条收束消息，回扣总问题。"""
+    state = state if isinstance(state, dict) else {}
+    state["stage"] = "close"
+    reply = _close_reply(state, state.get("user_claim") or "", post)
+    return {"reply": reply, "done": True, "stage": "close", "state": state}
+

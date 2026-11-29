@@ -1,0 +1,197 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<script>window.TZ_BASE=(location.pathname.indexOf('/tongzhou')===0?'/tongzhou':'');</script>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>我的 · 观潮</title>
+<style>
+  :root{--bg:#f7f7f5;--card:#fff;--primary:#2b2b2b;--primary-soft:#f1f1ef;
+    --text:#2b2b2b;--text-2:#6e6e6b;--border:rgba(0,0,0,.055);--accent:#d96a5b;
+    --accent-soft:#f3ded9;--shadow:0 1px 2px rgba(20,20,20,.025);}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;height:100%;}
+  body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--bg);color:var(--text);display:flex;justify-content:center;}
+  .phone{width:100%;max-width:430px;min-height:100vh;min-height:100dvh;background:var(--bg);
+    display:flex;flex-direction:column;box-shadow:0 0 40px rgba(0,0,0,.04);}
+  .topbar{flex:0 0 auto;height:56px;background:rgba(247,247,245,.94);display:flex;align-items:center;
+    padding:0 8px;border-bottom:1px solid var(--border);padding-top:env(safe-area-inset-top);
+    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);}
+  .icon-btn{width:40px;height:40px;border:1px solid var(--border);background:#fff;cursor:pointer;display:flex;
+    align-items:center;justify-content:center;border-radius:50%;color:#2b2b2b;box-shadow:var(--shadow);}
+  .icon-btn:active{background:#f0f0ee;} .icon-btn svg{width:20px;height:20px;}
+  .title{flex:1;text-align:center;font-size:17px;font-weight:500;color:var(--text);} .title-spacer{width:40px;}
+  .body{flex:1;overflow-y:auto;padding:18px 16px 32px;display:flex;flex-direction:column;gap:14px;}
+
+  /* 用户卡 */
+  .user-card{background:var(--card);border:1px solid var(--border);border-radius:24px;padding:22px 18px;
+    display:flex;align-items:center;gap:14px;box-shadow:var(--shadow);}
+  .avatar{width:56px;height:56px;border-radius:50%;background:var(--primary-soft);color:var(--primary);
+    display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700;overflow:hidden;}
+  .avatar img{width:100%;height:100%;object-fit:cover;}
+  .u-main{flex:1;min-width:0;}
+  .u-name{font-size:18px;font-weight:600;}
+  .u-sub{font-size:13px;color:var(--text-2);margin-top:3px;}
+
+  /* 登录区 */
+  .login-box{background:var(--card);border:1px solid var(--border);border-radius:24px;padding:24px 18px;
+    text-align:center;display:flex;flex-direction:column;gap:14px;box-shadow:var(--shadow);}
+  .login-box .tip{font-size:14px;color:var(--text-2);line-height:1.6;}
+  .zh-btn{border:none;background:var(--primary);color:#fff;border-radius:24px;padding:12px;font-size:16px;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;gap:8px;}
+  .zh-btn:active{opacity:.85;}
+  .zh-note{font-size:12px;color:var(--text-2);line-height:1.5;margin:0;}
+
+  .row-list{background:var(--card);border:1px solid var(--border);border-radius:24px;overflow:hidden;box-shadow:var(--shadow);}
+  .row{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;font-size:15px;cursor:pointer;}
+  .row + .row{border-top:1px solid var(--border);}
+  .row:active{background:#f8f7f4;}
+  .row .arrow{color:#b9b7b2;}
+
+  /* 我的知乎：只展示自己公开发布的内容摘要，正文点开原帖 */
+  .zhihu-card{background:var(--card);border:1px solid var(--border);border-radius:24px;padding:18px 18px 8px;box-shadow:var(--shadow);}
+  .zhihu-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding-bottom:8px;}
+  .zhihu-title{font-size:15px;font-weight:600;color:var(--text);}
+  .zhihu-sub{font-size:12px;color:var(--text-2);margin-top:3px;}
+  .zhihu-count{font-size:12px;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:3px 9px;white-space:nowrap;}
+  .zhihu-loading{font-size:13px;color:var(--text-2);padding:14px 0 18px;}
+  .zhihu-item{display:block;color:inherit;text-decoration:none;padding:13px 0 12px;border-top:1px solid var(--border);}
+  .zhihu-item:active{opacity:.78;}
+  .zhihu-meta{display:flex;align-items:center;gap:8px;}
+  .zhihu-type{font-size:11px;color:var(--accent);background:var(--accent-soft);border-radius:6px;padding:2px 7px;}
+  .zhihu-date{font-size:11px;color:var(--text-2);}
+  .zhihu-item-title{font-size:15px;line-height:1.5;font-weight:600;margin-top:7px;color:var(--text);}
+  .zhihu-summary{font-size:13px;line-height:1.6;color:var(--text-2);margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+  .zhihu-stats{font-size:12px;color:var(--text-2);margin-top:8px;}
+  .zhihu-empty{text-align:center;padding:16px 6px 20px;}
+  .zhihu-empty-title{font-size:14px;font-weight:600;color:var(--text);}
+  .zhihu-empty p{font-size:13px;line-height:1.65;color:var(--text-2);margin:7px 0 12px;}
+  .zhihu-btn{border:none;background:var(--primary);color:#fff;border-radius:20px;padding:8px 18px;font-size:13px;cursor:pointer;}
+  .zhihu-btn:active{opacity:.85;}
+  .zhihu-card + .row-list{margin-top:0;}
+  .zprofile-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:10px;}
+  .zprofile-title{font-size:15px;font-weight:600;color:var(--text);}
+  .zprofile-sub{font-size:12px;color:var(--text-2);margin-top:3px;}
+  .zprofile-tag{font-size:11px;color:var(--text-2);background:var(--surface-soft);border-radius:999px;padding:3px 9px;white-space:nowrap;}
+  .zprofile-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:2px 0 10px;}
+  .zprofile-cell{background:var(--surface-soft);border-radius:14px;padding:10px 12px;}
+  .zprofile-cell b{display:block;font-size:18px;line-height:1.2;color:var(--text);}
+  .zprofile-cell span{display:block;font-size:11px;color:var(--text-2);margin-top:3px;}
+  .zprofile-note{font-size:11px;line-height:1.6;color:var(--text-2);padding:0 2px 8px;}
+
+  /* 信息茧房画像卡：八维假设，不是结论 */
+  .cocoon-card{background:var(--card);border:1px solid var(--border);border-radius:24px;padding:18px 16px 14px;box-shadow:var(--shadow);}
+  .cocoon-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;}
+  .cocoon-title{font-size:16px;font-weight:600;color:var(--text);}
+  .cocoon-sub{font-size:12px;color:var(--text-2);margin-top:4px;line-height:1.5;}
+  .cocoon-refresh{border:1px solid var(--border);background:var(--surface-soft);color:var(--focus);border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer;white-space:nowrap;}
+  .cocoon-refresh:active{opacity:.75;}
+  .cocoon-headline{font-size:14px;line-height:1.5;font-weight:600;color:var(--text);margin-top:12px;}
+  .cocoon-summary{font-size:12px;line-height:1.65;color:var(--text-2);margin-top:5px;}
+  /* 五轴雷达：图上只有轴标签，不标任何数值 */
+  .cocoon-radar-wrap{margin:10px auto 0;width:100%;max-width:430px;}
+  .cocoon-radar{display:block;width:100%;height:auto;overflow:visible;}
+  .cocoon-radar-grid{fill:none;stroke:#e7e9ec;stroke-width:1;}
+  .cocoon-radar-grid.is-outer{stroke:#dfe3e8;}
+  .cocoon-radar-spoke{stroke:#eceef0;stroke-width:1;}
+  .cocoon-radar-shape{fill:rgba(0,132,255,.13);stroke:var(--focus);stroke-width:2;stroke-linejoin:round;}
+  .cocoon-radar-shape.is-low{stroke-dasharray:4 4;fill-opacity:.55;}
+  .cocoon-radar-shape.is-open{fill:none;}
+  .cocoon-radar-point{fill:var(--focus);stroke:var(--focus);stroke-width:1;}
+  .cocoon-radar-point.is-low{fill:#fff;stroke:var(--focus);}
+  .cocoon-radar-point.is-medium{fill:rgba(0,132,255,.72);}
+  .cocoon-radar-point.is-empty{fill:#fff;stroke:var(--text-2);opacity:.65;}
+  .cocoon-radar-center{fill:var(--focus);opacity:.45;}
+  .cocoon-radar-label{fill:var(--text);font-size:12px;font-weight:600;font-family:inherit;}
+  .cocoon-radar-label.is-empty{fill:var(--text-2);opacity:.5;}
+  .cocoon-radar-caption{max-width:340px;margin:2px auto 0;color:var(--text-2);font-size:11px;line-height:1.7;text-align:center;}
+  .cocoon-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px;}
+  .cocoon-item{background:var(--surface-soft);border-radius:14px;padding:10px 11px 9px;min-height:92px;}
+  .cocoon-item-top{display:flex;align-items:center;justify-content:space-between;gap:6px;}
+  .cocoon-label{font-size:12px;font-weight:600;color:var(--text);}
+  .cocoon-level{font-size:10px;line-height:1.4;border-radius:999px;padding:2px 6px;white-space:nowrap;}
+  .cocoon-level[data-tone="good"]{background:#e8f3ff;color:#056de8;}
+  .cocoon-level[data-tone="neutral"]{background:#f0f1f3;color:#6e737b;}
+  .cocoon-level[data-tone="attention"]{background:#fff6e8;color:#8a5a12;}
+  .cocoon-bar{height:3px;border-radius:999px;background:#e6e8eb;margin-top:9px;overflow:hidden;}
+  .cocoon-bar i{display:block;height:100%;border-radius:999px;background:var(--focus);}
+  .cocoon-evidence{font-size:10px;line-height:1.5;color:var(--text-2);margin-top:6px;}
+  .cocoon-probe{font-size:12px;line-height:1.6;color:var(--text);background:var(--focus-soft);border-radius:12px;padding:9px 11px;margin-top:10px;}
+  .cocoon-note{font-size:10px;line-height:1.6;color:var(--text-2);margin-top:9px;}
+  .cocoon-loading{font-size:13px;color:var(--text-2);padding:14px 0 10px;}
+  .cocoon-empty{font-size:13px;line-height:1.65;color:var(--text-2);padding:12px 2px 8px;}
+  .cocoon-explore{margin-top:12px;padding-top:12px;border-top:1px dashed var(--border);}
+  .cocoon-explore-btn{width:100%;border:1px solid var(--border);background:var(--focus-soft);color:var(--focus);
+    border-radius:14px;padding:11px;font-size:14px;font-weight:600;cursor:pointer;}
+  .cocoon-explore-btn:active{opacity:.75;}
+  .cocoon-explore-btn:disabled{opacity:.55;cursor:default;}
+  .cocoon-explore-hint{font-size:11px;line-height:1.55;color:var(--text-2);margin-top:6px;text-align:center;}
+  .cocoon-explore-result{margin-top:8px;}
+  .cocoon-msg{background:var(--surface-soft);border-radius:16px;padding:10px 12px;margin-top:8px;}
+  .cocoon-msg-head{display:flex;align-items:center;gap:6px;}
+  .cocoon-msg-avatar{width:20px;height:20px;border-radius:50%;background:var(--focus-soft);color:var(--focus);
+    font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center;}
+  .cocoon-msg-name{font-size:11px;font-weight:600;color:var(--focus);}
+  .cocoon-msg-text{font-size:12px;line-height:1.65;color:var(--text);margin-top:4px;}
+  .cocoon-post{background:var(--surface-soft);border-radius:16px;padding:11px 12px;margin-top:8px;}
+  .cocoon-post-title{display:block;font-size:14px;font-weight:600;line-height:1.5;color:var(--text);
+    text-decoration:none;}
+  .cocoon-post-meta{font-size:10px;color:var(--text-2);margin-top:5px;}
+  .logout{border:1px solid var(--border);background:var(--card);color:var(--accent);border-radius:20px;
+    padding:14px;font-size:15px;cursor:pointer;box-shadow:var(--shadow);}
+  .logout:active{background:#fff5f2;}
+  .loading{text-align:center;color:var(--text-2);padding:60px 0;}
+  .toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:rgba(0,0,0,.78);color:#fff;
+    padding:8px 16px;border-radius:20px;font-size:13px;z-index:99;}
+</style>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="story-reader.css?v=20261122chat1">
+<link rel="stylesheet" href="zhihu-theme.css?v=20261118d">
+<link rel="stylesheet" href="onboard.css?v=20261123a">
+</head>
+<body>
+  <div class="phone">
+    <header class="topbar">
+      <button class="icon-btn" onclick="location.href='./'" title="返回">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+      </button>
+      <div class="title">我的</div>
+      <div class="title-spacer"></div>
+    </header>
+    <main class="body" id="body"><div class="loading">加载中…</div></main>
+  </div>
+
+  <!-- 站内知乎阅读器：刘看山抱着手机从右侧进来，右滑收起 -->
+  <div id="storyReader" aria-hidden="true">
+    <div class="reader-veil"></div>
+    <div class="reader-stage">
+      <div class="reader-rig">
+        <div class="reader-fox"><img src="img/kanshan-reader.png" alt="刘看山"></div>
+        <div class="reader-phone" id="readerPhone">
+          <div class="reader-screen">
+            <div class="reader-status">
+              <span class="reader-brand">知乎</span>
+              <span class="reader-author" id="readerAuthor">站内试读</span>
+            </div>
+            <div class="reader-scroll" id="readerScroll"><div class="reader-loading">正在打开帖子…</div></div>
+            <div class="reader-foot">
+              <span class="reader-cap">看山陪你读</span>
+              <a class="reader-more" id="readerMore" href="#" target="_blank" rel="noopener">去知乎读原文</a>
+            </div>
+          </div>
+          <div class="reader-paw left"></div>
+          <div class="reader-paw right"></div>
+          <div class="reader-hint">右滑收起</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="vendor/katex/katex.min.js"></script>
+  <script src="story-reader.js?v=20261129guangchao1"></script>
+  <script src="onboard.js?v=20261129guangchao1"></script>
+  <script src="me.js?v=20261129guangchao1"></script>
+</body>
+</html>

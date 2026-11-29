@@ -1,0 +1,136 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<script>
+window.TZ_BASE=(location.pathname.indexOf('/tongzhou')===0?'/tongzhou':'');
+window.TZ_HOME=window.TZ_BASE ? window.TZ_BASE+'/' : '/pc/';
+document.write('<base href="'+(window.TZ_BASE||'')+'/pc/">');
+</script>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>实时热榜 · 观潮</title>
+<link rel="stylesheet" href="pc.css?v=20261126commentview1">
+<link rel="stylesheet" href="kanshan-pet.css?v=20261125control1">
+<style>
+  body.pc-hot-mode{background:#f4f3ef;}
+  .pc-side .pc-nav-item.active{background:#e9e6de;}
+  .pc-hot-rail .pc-rail-card{margin-top:0;}
+</style>
+</head>
+<body class="pc-hot-mode">
+<div class="pc-app">
+  <aside class="pc-side">
+    <div class="pc-brand">
+      <div class="pc-logo">潮</div>
+      <div class="pc-brand-copy"><b>观潮</b><span>刘看山陪你读</span></div>
+    </div>
+    <button class="pc-new" id="pcNewChat" type="button">＋ 新对话</button>
+    <nav class="pc-nav">
+      <a class="pc-nav-item" href="./">对话</a>
+      <a class="pc-nav-item active" href="hot">热榜</a>
+      <a class="pc-nav-item" href="me">我的</a>
+    </nav>
+    <div class="pc-side-label">最近对话</div>
+    <div class="pc-sessions" id="pcSessions"><div class="pc-skeleton">正在读取…</div></div>
+    <div class="pc-side-foot">一件事，三种说法，原帖可查。</div>
+  </aside>
+
+  <main class="pc-main">
+    <div class="pc-main-head">
+      <div>
+        <div class="pc-kicker">ZHIHU LIVE</div>
+        <h1>实时热榜</h1>
+        <p>不囤历史，只取此刻。点一条，回对话里让看山陪你拆说法。</p>
+      </div>
+      <button class="pc-refresh" id="refresh" type="button">刷新</button>
+    </div>
+    <section class="pc-brief">
+      <div class="pc-brief-text" id="briefText">正在取今天的实时热榜…</div>
+      <div class="pc-brief-meta"><span class="dot"></span><span id="briefMeta">实时</span></div>
+      <div class="pc-chips" id="chips"></div>
+    </section>
+    <div class="pc-hot-grid" id="list"></div>
+    <div class="pc-hot-foot">数据来自知乎公开实时榜；摘要为知乎公开摘要，不编热度。点标题进对话、看原帖。</div>
+  </main>
+
+  <aside class="pc-rail pc-hot-rail">
+    <div class="pc-rail-head"><div><b>怎么看</b><span>不是资讯列表</span></div></div>
+    <div class="pc-rail-card">
+      <b>先事实，再分歧</b>
+      <p>点一条热榜后，看山先问你：先了解背景，还是看不同说法。它不替你下结论。</p>
+      <a href="./">回对话 ›</a>
+    </div>
+    <div class="pc-rail-card">
+      <b>原帖可查</b>
+      <p>每条摘要保留知乎原问题链接；进对话后可点帖子卡，在站内读原文。</p>
+    </div>
+    <div class="pc-rail-card">
+      <b>只做当下</b>
+      <p>没有周榜、月榜、年榜，也不落历史快照。热榜是入口，不是数据囤积。</p>
+    </div>
+    <div class="pc-rail-foot">接口：知乎公开热榜，进程内缓存 90 秒；失败回退上次结果并标注。</div>
+  </aside>
+</div>
+<script>
+(function(){
+  var API=window.TZ_BASE||''
+  var list=document.getElementById('list')
+  var briefText=document.getElementById('briefText')
+  var briefMeta=document.getElementById('briefMeta')
+  var chips=document.getElementById('chips')
+  function esc(s){var d=document.createElement('div');d.textContent=s==null?'':String(s);return d.innerHTML}
+  document.getElementById('refresh').addEventListener('click',function(){load(true)})
+  function go(item){
+    if(!item||!item.title)return
+    var q=new URLSearchParams()
+    q.set('hot','1');q.set('hot_title',item.title);q.set('hot_url',item.url||'')
+    q.set('period','live');q.set('rank',String(item.rank||0));q.set('fresh','1');q.set('auto','1')
+    if(parent && parent !== window && typeof parent.showHotItem === 'function'){
+      parent.showHotItem(item); return;
+    }
+    location.href=window.TZ_HOME+'?'+q.toString()
+  }
+  function render(d){
+    var items=d.items||[],ov=d.overview||{}
+    briefText.textContent=ov.text||'今天的热榜暂时没有取到。'
+    briefMeta.textContent=(d.stale?'上次更新 ':'更新于 ')+(d.fetched_at||'刚刚')+' · 缓存 90 秒'
+    chips.innerHTML=''
+    ;(ov.clusters||[]).forEach(function(c){
+      var el=document.createElement('span');el.className='pc-chip';el.textContent=c.name+' '+c.count;chips.appendChild(el)
+    })
+    list.innerHTML=''
+    if(!items.length){
+      list.innerHTML='<div class="pc-brief-text">今天没有取到热榜，点右上角刷新试试。</div>';return
+    }
+    items.forEach(function(it,i){
+      var card=document.createElement('article');card.className='pc-hot-card'
+      card.innerHTML='<div class="rank'+(i<3?' top':'')+'">'+esc(it.rank||i+1)+'</div>'+
+        '<div><div class="item-title">'+esc(it.title||'')+'</div>'+
+        '<div class="item-sum">'+esc(it.summary||'')+'</div>'+
+        '<div class="meta"><span class="heat">'+esc(it.heat_text||'')+'</span><span>'+esc(it.summary_kind==='zhihu_excerpt'?'知乎公开摘要':'摘要')+'</span><span class="go">›</span></div></div>'
+      card.addEventListener('click',function(){go(it)})
+      list.appendChild(card)
+    })
+  }
+  function load(force){
+    document.getElementById('refresh').textContent='刷新中…'
+    fetch(API+'/api/hot?period=live&limit=50'+(force?'&force=1':''),{cache:'no-store'})
+      .then(function(r){return r.json()}).then(function(d){
+        render(d)
+        document.getElementById('refresh').textContent='刷新'
+      }).catch(function(){
+        briefText.textContent='热榜暂时不可用，稍后再试。'
+        document.getElementById('refresh').textContent='刷新'
+      })
+  }
+  load(false)
+})()
+</script>
+<script src="pc.js"></script>
+<script>if(location.search.indexOf('embed=1')>=0){document.body.classList.add('embed');}</script>
+<script src="kanshan-pet-v5.js?v=20261129guangchao1"></script>
+</body>
+</html>
+
+

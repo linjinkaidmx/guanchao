@@ -1,0 +1,266 @@
+/* PC 2026-11-29 desk2：刘看山左侧 420px 展台 + 右侧对话
+ * 阅读器 / 热榜 / 我的画像全部从左侧展台进出；手机端样式完全独立，不覆盖 m/ 页面。
+ */
+
+body.pc-mode{
+  --pc-bg:#F6F4EF;
+  --pc-side:#F6F4EF;
+  --pc-rail:#F1ECE3;
+}
+
+/* 1. 外壳：左侧 420 展台，对话区在右边 */
+@media (min-width:901px){
+  body.pc-mode .pc-app{grid-template-columns:420px minmax(0,1fr)!important;}
+  body.pc-mode .pc-side{display:none!important;}
+  body.pc-mode .pc-rail{order:-1!important;}
+}
+
+body.pc-mode .pc-rail{
+  position:relative!important;
+  display:block!important;
+  height:100vh!important;
+  height:100dvh!important;
+  padding:0!important;
+  overflow:hidden!important;
+  background:#F1ECE3!important;
+  border-right:1px solid rgba(67,54,38,.08);
+  box-shadow:14px 0 42px rgba(75,58,38,.035);
+}
+
+/* 展台底色与展签 */
+body.pc-mode .pc-rail::before{
+  content:"";
+  position:absolute; inset:0; z-index:0; pointer-events:none;
+  background:
+    radial-gradient(72% 62% at 38% 28%, rgba(255,251,241,.94) 0%, rgba(255,251,241,.50) 38%, rgba(255,251,241,0) 74%),
+    linear-gradient(180deg,#F7F3EA 0%,#F1ECE3 52%,#E8DFD1 100%);
+}
+body.pc-mode .pc-rail::after{
+  content:"刘看山";
+  position:absolute; z-index:0; top:64px; right:14px;
+  writing-mode:vertical-rl; text-orientation:upright;
+  color:rgba(78,61,42,.065);
+  font-size:64px; line-height:1.18; font-weight:700; letter-spacing:.14em;
+  pointer-events:none; user-select:none;
+}
+
+/* 2. 常驻展台：刘看山靠左，鼻头朝右 */
+.pc-rail-idle{
+  position:absolute; inset:0; z-index:1;
+  display:block;
+  transition:transform .46s cubic-bezier(.16,.86,.26,1), opacity .28s ease;
+  will-change:transform,opacity;
+}
+.pc-stage-glow{
+  position:absolute; z-index:0; left:-130px; bottom:-92px;
+  width:620px; height:390px; pointer-events:none;
+  background:
+    radial-gradient(ellipse at 46% 58%, rgba(255,211,151,.34) 0%, rgba(255,221,177,.17) 36%, rgba(255,236,205,0) 72%);
+  filter:blur(4px);
+}
+.pc-stage-floor{
+  position:absolute; z-index:0; left:28px; bottom:6.2vh;
+  width:336px; height:58px; border-radius:50%;
+  background:linear-gradient(180deg,#EBD6B8 0%,#D9BC97 48%,#C7A47C 100%);
+  box-shadow:0 20px 32px rgba(92,66,38,.16), inset 0 1px 0 rgba(255,255,255,.48);
+  transform:scaleX(1.04);
+  pointer-events:none;
+}
+.pc-stage-floor::after{
+  content:"";
+  position:absolute; left:5%; right:5%; top:-5px; height:18px;
+  border-radius:50%;
+  background:radial-gradient(ellipse at 50% 50%, rgba(255,248,232,.72), rgba(255,248,232,0) 72%);
+}
+.pc-stage-meta{
+  position:absolute; z-index:4; left:24px; top:22px;
+  display:flex; align-items:center; gap:7px;
+  color:#8A7D6B; font-size:10.5px; line-height:1.4; letter-spacing:.08em;
+  pointer-events:none;
+}
+.pc-stage-meta i{
+  width:6px; height:6px; border-radius:50%; background:#C75D4D; flex:0 0 auto;
+  box-shadow:0 0 0 3px rgba(199,93,77,.10);
+}
+
+/* 热榜入口：展台右上角的小展签 */
+.pc-hot-switch{
+  position:absolute!important; z-index:5; top:18px; right:18px;
+  display:flex!important; align-items:center!important; gap:6px!important;
+  width:auto!important; min-width:0!important;
+  padding:6px 10px!important; border-radius:999px!important;
+  border:1px solid rgba(72,56,38,.11)!important;
+  background:rgba(255,253,248,.62)!important;
+  color:#6D5E4C!important;
+  box-shadow:0 5px 18px rgba(70,50,30,.045)!important;
+  -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+  font-family:inherit!important; text-align:left!important; cursor:pointer!important;
+  transition:background .18s ease,border-color .18s ease,transform .18s ease!important;
+}
+.pc-hot-switch:hover{background:rgba(255,253,248,.93)!important; border-color:rgba(72,56,38,.18)!important; transform:translateY(-1px)!important;}
+.pc-hot-switch:active{transform:translateY(0)!important;}
+.pc-hot-switch-mark{
+  width:21px!important; height:21px!important; flex:0 0 auto!important;
+  border-radius:50%!important;
+  display:flex!important; align-items:center!important; justify-content:center!important;
+  background:#F0E1CC!important; color:#9C6147!important;
+  font-size:10px!important; font-weight:700!important; letter-spacing:.04em!important;
+}
+.pc-hot-switch-copy{min-width:0!important; display:flex!important; flex-direction:column!important; gap:0!important;}
+.pc-hot-switch-copy b{font-size:11.5px!important; line-height:1.25!important; color:#6B5946!important; font-weight:650!important;}
+.pc-hot-switch-copy em{display:none!important;}
+.pc-hot-switch-arrow{display:none!important;}
+
+.pc-stand-btn{
+  position:absolute!important; z-index:2; left:18px; bottom:calc(6.2vh + 32px);
+  display:block!important; width:340px!important;
+  padding:0!important; border:0!important; background:transparent!important;
+  cursor:pointer!important; -webkit-tap-highlight-color:transparent;
+  filter:drop-shadow(0 24px 26px rgba(40,28,18,.13));
+  transition:transform .26s ease,filter .26s ease;
+}
+.pc-stand-btn img{
+  display:block!important; width:100%!important; height:auto!important;
+  -webkit-user-select:none; user-select:none; pointer-events:none;
+  animation:pcStageBreathe 7s ease-in-out infinite;
+}
+@keyframes pcStageBreathe{
+  0%,100%{transform:translateY(0);}
+  50%{transform:translateY(-3px);}
+}
+.pc-stand-btn:hover{transform:translateY(-4px); filter:drop-shadow(0 30px 30px rgba(40,28,18,.16));}
+.pc-stand-btn:active{transform:translateY(0);}
+
+.pc-stage-hint{
+  position:absolute; z-index:4; right:20px; bottom:22px;
+  font-size:10.5px; line-height:1.4; color:#8B7D6B;
+  letter-spacing:.06em; opacity:0; transform:translateY(4px);
+  transition:opacity .24s ease,transform .24s ease;
+  pointer-events:none;
+}
+body.pc-mode .pc-rail:hover .pc-stage-hint{opacity:.68; transform:translateY(0);}
+
+/* 3. 站立态在两个面板打开时向左退场 */
+body.reader-open .pc-rail-idle,
+body.hot-scroll-open .pc-rail-idle,
+body.pc-rail-open .pc-rail-idle{
+  transform:translateX(-64px); opacity:0; pointer-events:none;
+}
+
+/* 4. 画像面板：从左进、从左出 */
+.pc-rail-panel{
+  position:absolute; inset:0; z-index:3;
+  background:
+    radial-gradient(52% 42% at 50% 18%, rgba(255,253,247,.96) 0%, rgba(255,253,247,0) 68%),
+    #F1ECE3;
+  border-right:1px solid rgba(67,54,38,.10);
+  transform:translateX(-112%); opacity:0; pointer-events:none;
+  transition:transform .46s cubic-bezier(.16,.86,.26,1), opacity .28s ease;
+  overflow-y:auto; overflow-x:hidden;
+  will-change:transform,opacity;
+}
+.pc-rail.profile-open .pc-rail-panel{transform:translateX(0); opacity:1; pointer-events:auto;}
+.pc-rail.profile-open .pc-rail-idle{transform:translateX(-64px); opacity:0; pointer-events:none;}
+
+.pc-rail-panel::after{
+  content:"我的画像";
+  position:absolute; z-index:4; top:24px; left:24px;
+  color:#8A7D6B; font-size:10.5px; line-height:1.4; letter-spacing:.10em;
+  pointer-events:none;
+}
+
+#pcProfile{
+  width:100%; min-height:100%;
+  padding:20px 0;
+  display:flex; align-items:center; justify-content:center;
+}
+body.pc-mode .pc-rail-panel .pc-portrait-scene{
+  width:100%!important; max-width:420px!important; margin:0 auto!important;
+  aspect-ratio:1330/1773!important;
+}
+body.pc-mode .pc-rail-panel .pc-portrait-fox{display:block!important; width:100%!important;}
+body.pc-mode .pc-rail-panel .pc-portrait-inner{
+  position:absolute!important; left:51.5%!important; top:24.9%!important;
+  width:35.8%!important; height:50.4%!important;
+  transform:rotate(8deg)!important; transform-origin:top left!important;
+  display:flex!important; flex-direction:column!important; gap:4px!important;
+  padding:2px 3px!important; background:transparent!important;
+  border:0!important; border-radius:0!important; box-sizing:border-box!important;
+  color:var(--pc-ink); overflow:hidden!important;
+}
+body.pc-mode .pc-rail-panel .pc-radar-wrap{width:90%!important; max-width:none!important; margin:0 auto!important;}
+body.pc-mode .pc-rail-panel .pc-portrait-inner .pc-radar-label{font-size:30px!important; fill:#0b0b0b; font-weight:700;}
+body.pc-mode .pc-rail-panel .pc-diet{
+  position:absolute!important; left:8px!important; right:8px!important; bottom:84px!important;
+  margin:0!important; transform:none!important; padding-top:5px!important;
+  border-top:1px solid rgba(20,20,20,.20)!important;
+}
+body.pc-mode .pc-rail-panel .pc-diet-label{font-size:13px!important; letter-spacing:.04em!important;}
+body.pc-mode .pc-rail-panel .pc-diet-chip{font-size:10.5px!important; padding:1px 4px!important;}
+body.pc-mode .pc-rail-panel .pc-profile-home{
+  left:8px!important; right:24px!important; bottom:30px!important;
+  height:31px!important; font-size:12px!important; letter-spacing:.08em!important;
+}
+
+/* 5. 统一关闭按钮 */
+.pc-panel-close{
+  position:absolute; top:14px; right:14px; z-index:20;
+  width:34px; height:34px; border-radius:50%;
+  border:1px solid rgba(20,20,20,.14); background:#fffdf8; color:#252523;
+  display:flex; align-items:center; justify-content:center;
+  font-family:inherit; font-size:19px; line-height:1; cursor:pointer;
+  box-shadow:0 4px 14px rgba(20,20,20,.08);
+  transition:background .18s ease,transform .18s ease;
+}
+.pc-panel-close:hover{background:#f1eee7; transform:scale(1.04);}
+.pc-panel-close:active{transform:scale(.97);}
+
+/* 6. 阅读器：左侧 420 面板，左进左出 */
+body.pc-mode #storyReader{
+  top:0!important; left:0!important; right:auto!important; bottom:0!important;
+  width:420px!important; z-index:132!important; background:transparent!important;
+}
+body.pc-mode #storyReader.open{background:#F1ECE3!important;}
+body.pc-mode #storyReader .reader-veil{display:none!important;}
+body.pc-mode #storyReader .reader-stage{
+  inset:0!important; transform:translateX(-112%)!important;
+  justify-content:center!important;
+  transition:transform .46s cubic-bezier(.16,.86,.26,1),opacity .28s ease!important;
+}
+body.pc-mode #storyReader.open .reader-stage{transform:translateX(0)!important;}
+body.pc-mode #storyReader .reader-rig{max-width:420px!important;}
+body.pc-mode #storyReader .reader-fox{width:min(88%,360px)!important; top:10px!important;}
+body.pc-mode #storyReader .reader-phone{left:18px!important; right:18px!important; top:160px!important; bottom:86px!important;}
+
+/* 7. 热榜：左侧 420 面板，复用抱卷轴素材 */
+body.pc-mode #hotScroll{
+  top:0!important; left:0!important; right:auto!important; bottom:0!important;
+  width:420px!important; z-index:133!important; background:transparent!important;
+}
+body.pc-mode #hotScroll.open{background:#F1ECE3!important;}
+body.pc-mode #hotScroll .hot-veil{display:none!important;}
+body.pc-mode #hotScroll .hot-stage{
+  inset:0!important; transform:translateX(-112%)!important; opacity:0!important;
+  justify-content:center!important;
+  transition:transform .46s cubic-bezier(.16,.86,.26,1),opacity .28s ease!important;
+}
+body.pc-mode #hotScroll.open .hot-stage{transform:translateX(0)!important; opacity:1!important;}
+body.pc-mode #hotScroll .hot-rig{max-width:420px!important;}
+body.pc-mode #hotScroll .hot-fox{width:min(82%,360px)!important; top:10px!important;}
+
+/* 热榜内收：去掉重复提示文案，手的位置上移并左右对齐 */
+body.pc-mode #hotScroll .hot-row-meta > span:not(.hot-heat){display:none!important;}
+body.pc-mode #hotScroll .hot-foot{justify-content:flex-end!important;}
+body.pc-mode #hotScroll .hot-paw.left{bottom:55%!important;}
+body.pc-mode #hotScroll .hot-paw.right{bottom:55%!important;}
+
+/* 8. 对话区在展台右侧展开，保持桌面端两栏 */
+@media (min-width:901px){
+  body.pc-mode .pc-rail{display:block!important; position:relative!important; inset:auto!important; width:auto!important; height:100dvh!important; transform:none!important; transition:none!important; pointer-events:auto!important;}
+  body.pc-mode .pc-rail-mask{display:none!important;}
+  body.pc-mode .pc-rail-panel{position:absolute!important;}
+  body.pc-mode .pc-portrait-scene{pointer-events:auto;}
+  body.pc-mode .topbar{
+    background:linear-gradient(180deg,rgba(246,244,239,.98) 0%,rgba(246,244,239,.90) 75%,rgba(246,244,239,0) 100%)!important;
+  }
+}
