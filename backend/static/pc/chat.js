@@ -382,6 +382,7 @@
     if (pendingHot) {
       opts.hot = pendingHotPayload()
       opts.hot_intent = askValue || 'other'
+      pendingHot.motif = (askValue === 'personal' || askValue === 'opine') ? askValue : 'other'
       pendingHot.asked = true
     }
     sendRaw(text, opts)
@@ -1001,7 +1002,7 @@
     var sendOpts = { quote: quote, user_row: ub }
     if (pendingHot && pendingHot.asked) {
       sendOpts.hot = pendingHotPayload()
-      sendOpts.hot_intent = 'other'
+      sendOpts.hot_intent = pendingHot.motif || 'other'
     }
     sendRaw(text, sendOpts)
     clearQuote()
