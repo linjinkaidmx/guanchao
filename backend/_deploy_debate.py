@@ -14,6 +14,7 @@ LOG_PATH = r"E:\tongzhou\backend\_deploy_debate.log"
 FILES = [
     ("static/pc/favicon.ico", "static/pc/favicon.ico"),
     ("static/pc/favicon-v2.ico", "static/pc/favicon-v2.ico"),
+    ("static/pc/favicon-v3.ico", "static/pc/favicon-v3.ico"),
     ("static/pc/img/app-icon-32.png", "static/pc/img/app-icon-32.png"),
     ("static/pc/manifest.webmanifest", "static/pc/manifest.webmanifest"),
     ("static/pc/img/app-icon-192.png", "static/pc/img/app-icon-192.png"),
@@ -22,6 +23,7 @@ FILES = [
     ("static/pc/img/og-share.jpg", "static/pc/img/og-share.jpg"),
     ("static/m/favicon.ico", "static/m/favicon.ico"),
     ("static/m/favicon-v2.ico", "static/m/favicon-v2.ico"),
+    ("static/m/favicon-v3.ico", "static/m/favicon-v3.ico"),
     ("static/m/img/app-icon-32.png", "static/m/img/app-icon-32.png"),
     ("static/m/manifest.webmanifest", "static/m/manifest.webmanifest"),
     ("static/m/img/app-icon-192.png", "static/m/img/app-icon-192.png"),
