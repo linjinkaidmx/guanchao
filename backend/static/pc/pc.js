@@ -70,23 +70,29 @@
     hotEl.innerHTML = '<div class="pc-skeleton">正在取热榜…</div>'
     fetch(API + '/api/hot?period=live&limit=12' + (force ? '&force=1' : ''), { cache: 'no-store' })
       .then(function (r) { return r.json() }).then(function (d) {
-        var items = (d && d.items) || []
+        // 电脑端左侧只排思辨题：旧版按新闻热度排的资讯条目不再混进来
         var thought = (d && d.thought) || []
-        var all = thought.concat(items)
-        var ov = (d && d.overview) || {}
-        if (subEl) subEl.textContent = '更新于 ' + (d && d.fetched_at ? d.fetched_at : '刚刚') + (ov.text ? ' · ' + shortText(ov.text, 34) : '')
+        thought = thought.slice().sort(function (a, b) {
+          return Number(b.score || 0) - Number(a.score || 0)
+        })
+        var all = (d && d.board && d.board.length) ? d.board : thought
+        var first = thought[0]
+        if (subEl) subEl.textContent = (d && d.stale ? '上次整理 ' : '整理于 ') +
+          (d && d.fetched_at ? d.fetched_at : '刚刚') +
+          (first ? ' · 今天最值得争的是「' + shortText(first.title, 26) + '」' : ' · 今天还没筛出能争的题')
         hotEl.innerHTML = ''
-        if (countEl) countEl.textContent = items.length ? items.length + ' 条' : ''
-        if (!all.length) { hotEl.innerHTML = '<div class="pc-skeleton">暂时没取到热榜</div>'; return }
+        if (countEl) countEl.textContent = all.length ? all.length + ' 条' : ''
+        if (!all.length) { hotEl.innerHTML = '<div class="pc-skeleton">今天还没筛出有思辨性质的题</div>'; return }
         var current = currentTitle()
-        all.slice(0, 12).forEach(function (it, index) {
+        all.slice(0, 10).forEach(function (it, index) {
           var b = document.createElement('button')
-          b.type = 'button'; b.className = 'pc-hot-item' + (it.thought ? ' pc-hot-thought' : ''); b.title = it.title || ''
+          b.type = 'button'; b.className = 'pc-hot-item pc-hot-thought'; b.title = it.title || ''
           if (current && it.title === current) b.classList.add('is-current')
+          // 编号只按最终排名走：01、02、03；不再显示「思」字标记
           var rank = Number(it.rank || index + 1)
           b.innerHTML =
-            '<span class="r ' + (rank <= 3 ? 'top' : '') + '">' +
-              (it.badge ? esc(it.badge) : (rank < 10 ? '0' + rank : String(rank))) +
+            '<span class="r">' +
+              (rank < 10 ? '0' + rank : String(rank)) +
             '</span>' +
             '<span class="main">' +
               '<span class="ttl">' + esc(it.title || '') + '</span>' +
@@ -113,7 +119,7 @@
       var next = b.getAttribute('data-period')
       if (!PERIODS[next] || next === period) return
       period = next
-      loadHot()
+      loadHot(true)
     })
   }
 
@@ -361,5 +367,5 @@
 
   // 供右栏画像脚本复用登录态
   window.PCEnsureLogin = ensureLogin
-  loadHot()
+  loadHot(true)
 })()

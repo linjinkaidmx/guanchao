@@ -10,12 +10,13 @@ document.write('<base href="'+(window.TZ_BASE||'')+'/pc/">');
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>实时热榜 · 观潮</title>
-<link rel="stylesheet" href="pc.css?v=20261126commentview1">
+<link rel="stylesheet" href="pc.css?v=20261130board10">
 <link rel="stylesheet" href="kanshan-pet.css?v=20261125control1">
 <style>
   body.pc-hot-mode{background:#f4f3ef;}
   .pc-side .pc-nav-item.active{background:#e9e6de;}
   .pc-hot-rail .pc-rail-card{margin-top:0;}
+  .rank{color:#c75d4d; font-weight:650; font-variant-numeric:tabular-nums;}
 </style>
 </head>
 <body class="pc-hot-mode">
@@ -92,7 +93,7 @@ document.write('<base href="'+(window.TZ_BASE||'')+'/pc/">');
     location.href=window.TZ_HOME+'?'+q.toString()
   }
   function render(d){
-    var thought=(d.thought||[]),items=thought.concat(d.items||[]),ov=d.overview||{}
+    var thought=(d.thought||[]),items=(d.board&&d.board.length)?d.board:thought.concat(d.items||[]),ov=d.overview||{}
     briefText.textContent=ov.text||'今天的热榜暂时没有取到。'
     briefMeta.textContent=(d.stale?'上次更新 ':'更新于 ')+(d.fetched_at||'刚刚')+' · 缓存 90 秒'
     chips.innerHTML=''
@@ -105,7 +106,7 @@ document.write('<base href="'+(window.TZ_BASE||'')+'/pc/">');
     }
     items.forEach(function(it,i){
       var card=document.createElement('article');card.className='pc-hot-card'
-      card.innerHTML='<div class="rank'+(i<3?' top':'')+'">'+esc(it.badge||it.rank||i+1)+'</div>'+
+      card.innerHTML='<div class="rank">'+esc((it.rank||i+1)<10?'0'+(it.rank||i+1):(it.rank||i+1))+'</div>'+
         '<div><div class="item-title">'+esc(it.title||'')+'</div>'+
         '<div class="item-sum">'+esc(it.summary||'')+'</div>'+
         '<div class="meta"><span class="heat">'+esc(it.heat_text||'')+'</span><span>'+esc(it.meta||(it.summary_kind==='zhihu_excerpt'?'知乎公开摘要':'摘要'))+'</span><span class="go">›</span></div></div>'

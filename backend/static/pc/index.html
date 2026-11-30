@@ -690,7 +690,7 @@ window.TZ_HOME='/tongzhou/';
   .confirm-delete{background:var(--focus); color:#fff;}
 </style>
 <link rel="stylesheet" href="zhihu-theme.css?v=20261118d">
-<link rel="stylesheet" href="pc.css?v=20261130thought1">
+<link rel="stylesheet" href="pc.css?v=20261130board10">
 
 <style>
 .tz-view{position:fixed;inset:0;z-index:95;display:none;flex-direction:column;background:var(--pc-bg,#f4f3ef);}
@@ -993,7 +993,15 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
 
   <div class="pc-op" id="pcOpinion">
     <div class="pc-op-top">
-      <div class="pc-op-kicker"><b>观点</b><span id="pcOpMeta">这一轮</span></div>
+      <div class="pc-op-kicker">
+        <b>观点</b>
+        <div class="pc-op-seg" role="tablist" aria-label="观点视图">
+          <button class="pc-op-tab on" id="pcOpTabNow" type="button" role="tab" aria-selected="true">当前</button>
+          <button class="pc-op-tab" id="pcOpTabHistory" type="button" role="tab" aria-selected="false">历史<em id="pcOpHistCount">0</em></button>
+        </div>
+        <button class="pc-op-plus" id="pcOpNew" type="button" aria-label="写一条新观点" title="写一条新观点">＋</button>
+      </div>
+      <div class="pc-op-sub" id="pcOpMeta">这一轮</div>
     </div>
     <div class="pc-op-stage" id="pcOpStage"></div>
     <div class="pc-op-bar" id="pcOpBar" hidden>
@@ -1001,17 +1009,23 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
       <div class="pc-op-btns" id="pcOpBtnsView">
         <button class="pc-op-btn" data-act="copy" type="button" aria-label="复制文字" title="复制文字">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5.6A2.6 2.6 0 0 0 12.4 3H5.6A2.6 2.6 0 0 0 3 5.6v6.8A2.6 2.6 0 0 0 5.6 15"/></svg>
+          <span>复制</span>
         </button>
         <button class="pc-op-btn" data-act="edit" type="button" aria-label="编辑正文" title="编辑正文">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4.2L18.4 9.8a2.9 2.9 0 0 0-4.2-4.2L4 15.8V20z"/><path d="M13.2 6.6l4.2 4.2"/></svg>
+          <span>编辑</span>
         </button>
-        <button class="pc-op-btn" data-act="share" type="button" aria-label="生成图片转发" title="生成图片转发">
+        <button class="pc-op-btn" data-act="share" type="button" aria-label="导出图片" title="导出图片">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.6"/><path d="M12 16.2V8.6"/><path d="M8.7 11.8L12 8.5l3.3 3.3"/></svg>
+          <span>导出</span>
         </button>
       </div>
       <div class="pc-op-btns" id="pcOpBtnsEdit" hidden>
         <button class="pc-op-txt" id="pcOpCancel" type="button">取消</button>
         <button class="pc-op-txt pc-op-txt-main" id="pcOpSave" type="button">保存</button>
+      </div>
+      <div class="pc-op-btns" id="pcOpBtnsHistory" hidden>
+        <button class="pc-op-txt pc-op-txt-main" id="pcOpHistNew" type="button">＋ 写一条</button>
       </div>
     </div>
   </div>
@@ -1035,10 +1049,10 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
 </div>
 
   <script src="story-reader.js?v=20261130stage1"></script>
-  <script src="hot-scroll.js?v=20261130thought1"></script>
+  <script src="hot-scroll.js?v=20261130board10"></script>
   <script src="vendor/katex/katex.min.js"></script>
   <script src="onboard.js?v=20261129guangchao1"></script>
-  <script src="pc.js?v=20261130thought1"></script>
+  <script src="pc.js?v=20261130board10"></script>
   <script src="pc-profile.js?v=20261129guangchao1"></script>
   <script src="chat.js?v=20261129actor13"></script>
   <script src="debate-stage.js?v=20261130stage1"></script>

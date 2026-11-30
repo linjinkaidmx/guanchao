@@ -372,3 +372,6 @@ body.hot-scroll-open #tk-kanshan-pet{
 @media (prefers-reduced-motion:reduce){
   #hotScroll .hot-stage,#hotScroll .hot-veil,#hotScroll .hot-fox,#hotScroll .hot-paper{transition:none !important;animation:none !important;}
 }
+
+/* 编号统一红：01 到 10 同一个颜色 */
+#hotScroll .hot-rank, #hotScroll .hot-rank.top{color:#c75d4d;}

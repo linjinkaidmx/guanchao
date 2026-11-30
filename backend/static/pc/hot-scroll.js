@@ -47,36 +47,37 @@
   }
 
   function render(data) {
+    // 电脑端左侧只排「思辨题」：旧版按新闻热度排的资讯条目不再混进来。
     var thought = (data && data.thought) || []
-    state.items = thought.concat((data && data.items) || [])
+    thought = thought.slice().sort(function (a, b) {
+      return Number(b.score || 0) - Number(a.score || 0)
+    })
+    state.items = (data && data.board && data.board.length) ? data.board : thought
     state.fetchedAt = (data && data.fetched_at) || ''
     state.loaded = true
 
-    var ov = (data && data.overview) || {}
-    metaEl.textContent = (data && data.stale ? '上次更新 ' : '更新于 ') +
-      (state.fetchedAt || '刚刚') + (ov.text ? ' · ' + shortText(ov.text, 28) : '')
+    metaEl.textContent = (data && data.stale ? '上次整理 ' : '整理于 ') +
+      (state.fetchedAt || '刚刚') +
+      (state.items[0]
+        ? ' · 今天最值得争的是「' + shortText(state.items[0].title, 22) + '」'
+        : ' · 今天还没筛出能争的题')
 
     listEl.innerHTML = ''
     if (!state.items.length) {
-      listEl.innerHTML = '<div class="hot-empty">榜单暂时没取到。<br>点右下角“换一批”再试试。</div>'
+      listEl.innerHTML = '<div class="hot-empty">今天还没筛出有思辨性质的题。<br>晚点再点“换一批”看看。</div>'
       return
-    }
-    if (thought.length) {
-      var head = document.createElement('div')
-      head.textContent = '评论号正在写 · 这几条能争起来'
-      head.style.cssText = 'padding:6px 16px 8px;font-size:12px;letter-spacing:.4px;color:#8a7452'
-      listEl.appendChild(head)
     }
 
     state.items.forEach(function (item, index) {
       var row = document.createElement('button')
       row.type = 'button'
       row.className = 'hot-row' + (item.thought ? ' hot-row-thought' : '')
+      // 编号只按最终排名走：01、02、03；不再显示「思」字标记。
       var rank = Number(item.rank || index + 1)
-      var rankTxt = item.badge ? esc(item.badge) : (rank < 10 ? '0' + rank : String(rank))
+      var rankTxt = rank < 10 ? '0' + rank : String(rank)
       var metaTxt = item.meta ? esc(item.meta) : '点开让看山陪你聊'
       row.innerHTML =
-        '<span class="hot-rank ' + (rank <= 3 ? 'top' : '') + '">' + rankTxt + '</span>' +
+        '<span class="hot-rank">' + rankTxt + '</span>' +
         '<span class="hot-main">' +
           '<span class="hot-row-title">' + esc(item.title || '') + '</span>' +
           (item.summary ? '<span class="hot-row-sum">' + esc(item.summary) + '</span>' : '') +

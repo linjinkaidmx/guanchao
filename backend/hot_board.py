@@ -146,7 +146,9 @@ def _live(force: bool = False) -> tuple[list[dict], bool, str]:
     """返回 (items, stale, fetched_at)。同一进程 90 秒内复用内存结果。"""
     with _lock:
         now = time.time()
-        if not force and _cache["items"] and now - float(_cache["at"] or 0) < _TTL_SECONDS:
+        age = now - float(_cache["at"] or 0)
+        # 刷新页面要立刻看到新榜，但 15 秒内仍用内存结果，避免刷新风暴打接口
+        if _cache["items"] and (age < 15 if force else age < _TTL_SECONDS):
             return list(_cache["items"]), False, _fmt(_cache["at"])
         rows = fetch_total(50)
         if rows:
@@ -184,6 +186,22 @@ def _thought_items(limit: int = 6) -> list[dict]:
     return out
 
 
+def _board(thought: list[dict], items: list[dict], n: int = 10) -> list[dict]:
+    """右栏就这 10 条：先放能争的，再按热度补足，编号统一 01-10。"""
+    out = []
+    tz = sorted(thought, key=lambda x: -(x.get("score") or 0))
+    take = min(len(tz), max(3, n // 2))
+    out.extend(tz[:take])
+    hot = sorted(items, key=lambda x: -(x.get("heat_value") or 0))
+    out.extend(hot[:max(0, n - len(out))])
+    rows = []
+    for i, it in enumerate(out[:n]):
+        row = dict(it)
+        row["rank"] = i + 1
+        rows.append(row)
+    return rows
+
+
 def get_board(period: str = "live", limit: int = 50, force: bool = False) -> dict:
     """只返回当前实时榜。period 参数保留兼容，不再提供周/月/年历史榜。"""
     n = max(1, min(int(limit or 50), 50))
@@ -210,6 +228,7 @@ def get_board(period: str = "live", limit: int = 50, force: bool = False) -> dic
         "note": "知乎公开实时榜，90 秒缓存；摘要为知乎公开摘要，点标题看原帖。" +
                 (" 当前网络没更新成功，显示上一次结果。" if stale else ""),
         "thought": thought,
+        "board": _board(thought, items, 10),
         "items": [{
             "rank": it.get("rank") or 0,
             "title": it.get("title") or "",
