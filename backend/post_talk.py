@@ -25,6 +25,10 @@ _STAGE_ORDER = {name: i for i, name in enumerate(STAGES)}
 _STOP_RE = re.compile(
     r"(不想聊|别问了|先到这里|先到这|算了|不聊了|停止|结束吧|够了|可以了|就到这|直接给答案|说结论|别绕了)"
 )
+# 用户在催结论：不是要停，是要一个能落地的答案，直接进 close
+_ASK_CLOSE_RE = re.compile(
+    r"(所以呢|然后呢|那又怎样|那又如何|说人话|讲人话|到底.{0,4}意思|结论呢|结论是什么|有什么用|有啥用|跟我有什么关系)"
+)
 _QUESTION_RE = re.compile(r"(求助|想问|有没有人|怎么办|该怎么|该不该|能不能帮我|怎么选|正常吗)")
 _CLAIM_RE = re.compile(
     r"(我认为|我觉得|在我看来|本质上|说到底|说明了|意味着|应该|必须|不应该|不能|"
@@ -547,11 +551,15 @@ def _turn_system(skill, stage, state, allowed):
         "已记录的对话状态：%s\n\n"
         "硬边界：\n"
         "1. 只使用帖子原标题、正文/摘要和系统给的评论观点，不补外部事实、数字、人物；\n"
-        "2. 一次只做当前阶段的一件事，一次最多一个问题；\n"
+        "2. 一次只推进一步：每轮必须给出你自己的一个明确判断，最多一个问句，问句不能代替判断；\n"
         "3. 不默认每篇帖子都有立场；没有立场不写「作者这边/作者反方」；\n"
         "4. 用户不站队不追问站队；没有评论不硬造反方；\n"
-        "5. 不替用户下结论，不写「你应该」「这说明你」；\n"
-        "6. 用户说停，立刻 close。\n"
+        "5. 不替用户做人生选择，不写「你应该」「这说明你」；但看山自己必须有判断，"
+        "不许写「我推不动了」「先放着也行」「没法替你合起来」「这个不好说」；\n"
+        "6. 用户说停，立刻 close 并给答案；\n"
+        "7. 不追问用户的个人经历，不问「你是自己还是身边也有人」「有没有出处」「看过行业报告吗」；"
+        "用户给范围性说法，一句「先按这个算」接住，直接往下推机制和代价；\n"
+        "8. 用户说「所以呢 / 然后呢 / 说人话 / 结论呢」，已经在要结论，不再反问，直接给答案。\n"
         "%s\n"
         "【产品 Skill】\n"
         % (stage, " | ".join(allowed), stage, (state or {}).get("user_turns") or 0,
@@ -616,7 +624,7 @@ def turn(state, text, post, skill=""):
         state.setdefault("turns", []).append({"role": "assistant", "text": reply})
         return {"reply": reply, "done": True, "stage": "close", "state": state}
 
-    if turns >= MAX_USER_TURNS:
+    if turns >= MAX_USER_TURNS or (stage != "open" and _ASK_CLOSE_RE.search(text)):
         exec_stage = "close"
         allowed = ("close",)
     else:
@@ -625,12 +633,17 @@ def turn(state, text, post, skill=""):
 
     done = exec_stage == "close"
     fallback = _fallback_for_stage(exec_stage, state, text, post)
+    close_hint = ""
+    if exec_stage == "close":
+        close_hint = ("用户已经在要结论：第一句先给一句能被别人转述的结论，不超过 30 字，带「因为」；"
+                      "再回扣总问题，再说这个答案的前提、以及哪一环还没算进去。"
+                      "不要反问，不要写「先放着」「可以再想想」。\n")
 
     prompt = (
         "帖子资料：\n%s\n\n之前的对话：\n%s\n\n用户刚说：%s\n\n"
         "用户回答的是上一条「%s」阶段的问题；本轮请执行「%s」阶段，"
-        "只做这一件事。next_stage 由系统决定，不要跳阶段。"
-        % (_brief(post, include_views=True), _history_text(state), text, stage, exec_stage)
+        "只做这一件事。next_stage 由系统决定，不要跳阶段。\n%s"
+        % (_brief(post, include_views=True), _history_text(state), text, stage, exec_stage, close_hint)
     )
     reply = ""
     try:
@@ -672,7 +685,7 @@ def turn(state, text, post, skill=""):
         reply = _keep_one_question(reply, 260)
         if _question_count(reply) > 1:
             reply = fallback
-    if exec_stage == "close" and not re.search(r"(答案是|我的答案|回到开头|回到.*问题)", reply):
+    if exec_stage == "close" and not re.search(r"(答案是|我的答案|我的判断|结论是|回到开头|回到.*问题)", reply):
         reply = _close_reply(state, text, post)
 
     state["stage"] = exec_stage
