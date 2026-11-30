@@ -79,6 +79,9 @@ FILES = [
     ("../.claude/skills/opinion-distill/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/opinion-distill/SKILL.md"),
     ("static/pc/pc-opinion.css", "static/pc/pc-opinion.css"),
     ("static/pc/pc-opinion.js", "static/pc/pc-opinion.js"),
+    ("hot_board.py", "hot_board.py"),
+    ("watch.py", "watch.py"),
+    ("_watch_cache.json", "_watch_cache.json"),
 ]
 
 

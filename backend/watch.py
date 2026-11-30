@@ -6,7 +6,9 @@
 - 事件成簇靠议题关键词表，不调模型，结果可解释；
 - 只输出榜单，不落库、不接接口（二期再接）。
 """
+import json
 import logging
+import os
 import re
 import sys
 import time
@@ -372,27 +374,94 @@ def judge(items, size=5):
     return out
 
 
+def rank(days=30, thr=0.45):
+    items = [it for it in collect(days) if it["source_id"] == "wyzx"]
+    items = judge(items)
+    good = [it for it in items if it["ok"] and it["score"] >= thr]
+    good.sort(key=lambda x: (x["score"], -x["days"]), reverse=True)
+    bad = [it for it in items if not it["ok"] or it["score"] < thr]
+    return good, bad
+
+
 def report_v3(days=30, top=12):
     try:
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
-    items = [it for it in collect(days) if it["source_id"] == "wyzx"]
-    items = judge(items)
-    good = [it for it in items if it["ok"] and it["score"] >= 0.45]
-    good.sort(key=lambda x: (x["score"], -x["days"]), reverse=True)
-    print("候选 %d 条 → 合格 %d 条（%.0f%%）" % (len(items), len(good), 100.0 * len(good) / max(1, len(items))))
+    good, bad = rank(days)
+    print("候选中合格 %d 条" % len(good))
     print("\n=== 评论选题榜 v3（模型判过） ===")
     for i, it in enumerate(good[:top], 1):
         print("\n%d. %.2f  %s · %s" % (i, it["score"], it["date"], it["source"]))
         print("     事件：%s" % it["event"])
         print("     能争：%s" % it["clash"])
         print("     原题：%s" % it["title"])
-    bad = [it for it in items if not it["ok"] or it["score"] < 0.45]
+    bad = bad or []
     print("\n=== 判为不值得展开 %d 条（抽 8） ===" % len(bad))
     for it in bad[:8]:
         print("     %s" % it["title"])
     return good, bad
+
+
+CACHE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_watch_cache.json")
+
+
+def refresh(days=14, keep=6):
+    """跑一轮，把合格题落成缓存；热榜接口只读缓存，不在请求里抓网。"""
+    good, bad = rank(days)
+    payload = {"at": time.time(), "days": days,
+               "candidates": len(good) + len(bad),
+               "items": [{"event": it["event"], "clash": it["clash"],
+                          "score": round(float(it["score"]), 2),
+                          "title": it["title"], "url": it["url"],
+                          "source": it["source"], "date": it["date"]}
+                         for it in good[:keep]]}
+    tmp = CACHE_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, CACHE_PATH)
+    return payload
+
+
+def feed(limit=6, max_age_hours=8):
+    """给热榜接口用的只读视图：缓存过期也不清空，只标记。"""
+    try:
+        with open(CACHE_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return []
+    items = data.get("items") or []
+    age = (time.time() - float(data.get("at") or 0)) / 3600.0
+    for it in items[:limit]:
+        it["age_hours"] = round(age, 1)
+        it["valid"] = age <= max_age_hours
+    return items[:limit]
+
+
+def start_scheduler(interval_hours=6, first_delay_minutes=30):
+    """后台轮询：起服务后过一阵跑第一轮，之后每 interval_hours 跑一次。
+
+    抓取和判题都在这个线程里，主服务和热榜接口只读缓存，不受影响。
+    """
+    import threading
+
+    global _sched
+    if globals().get("_sched"):
+        return False
+
+    def loop():
+        time.sleep(first_delay_minutes * 60)
+        while True:
+            try:
+                refresh()
+                log.info("watch refresh ok")
+            except Exception:
+                log.exception("watch refresh failed")
+            time.sleep(interval_hours * 3600)
+
+    _sched = threading.Thread(target=loop, daemon=True, name="watch-refresh")
+    _sched.start()
+    return True
 
 
 if __name__ == "__main__":
@@ -401,5 +470,13 @@ if __name__ == "__main__":
         report_v2()
     elif arg == "v3":
         report_v3()
+    elif arg == "refresh":
+        try:
+            sys.stdout.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
+        p = refresh()
+        print("wrote %s | %d items | %s candidates"
+              % (CACHE_PATH, len(p["items"]), p["candidates"]))
     else:
         report()

@@ -708,7 +708,8 @@ AGENT_TOOL_RULES = """【工具使用规则】你有几个工具，但要克制�
 - question_answers：用户贴出一个完整的知乎问题链接，并问「这个问题下大家怎么说」「有哪些不同回答」时调；传完整 question_url，返回的是服务端摘要，不是回答全文，不要替用户补全没写到的内容。问题 URL 不完整时先让用户补链接，不要猜
 - find_story：想找一条真实经历或多方说法时调它联网搜（topic 写具体的事件/处境/人物，不要只写「新闻」这种大词）。搜到后按叙事规范讲，讲完在回复最末尾加 [[故事:数字]] 标记；搜不到就如实说今天没刷到合适的
 - memory_write：用户透露了值得长期记住的信息（长期关注的方向、在意的人/事、重要情况），调它记下来，一条不超过 30 字；无关紧要的别记
-- 一次最多连用 3 次工具，够用就停；工具结果里没查到的信息不要编"""
+- 一次最多连用 3 次工具，够用就停；工具结果里没查到的信息不要编
+- 不要把工具名、参数或 JSON 写进正文，也不要输出「[[zhihu_search:...]]」这类伪调用；工具由系统真实执行，正文只写你看完结果后想说的话"""
 
 
 ASKUSER_RULES = """【选项卡片 AskUser】当你需要用户在几个有限选项里做选择或确认时（例如问 TA 更想看哪个方向、是否要换个视角、确认某个信息），不要让用户自己打字，而是在回复末尾输出一个选项卡片标记，前端会渲染成可点击的卡片。格式严格为一行：
@@ -760,6 +761,9 @@ import re as _re
 # 宽容匹配：[[故事:5]] / [[故事：5]] / [[故事:id:5]] 等模型可能的写法
 _STORY_MARK_RE = _re.compile(r"\[\[\s*故事\s*[:：]\s*(?:id\s*[:：]\s*)?(\d+)\s*\]\]")
 _RESIDUAL_MARK_RE = _re.compile(r"\[\[[^\]]{0,24}\]\]")   # 兜底清理漏网的标记残渣
+_TOOL_MARK_RE = _re.compile(
+    r"\[\[\s*[A-Za-z_][A-Za-z0-9_]{0,40}\s*[:：][\s\S]{0,800}?\]\]"
+)
 
 def _parse_story_cards(reply: str) -> tuple[str, list[dict]]:
     """把模型回复里的 [[故事:id]] 标记拆成 (干净回复, 卡片列表)。卡片只保留库中真实存在的条目。"""
@@ -775,6 +779,8 @@ def _parse_story_cards(reply: str) -> tuple[str, list[dict]]:
             cards.append(row)
         return ""
     clean = _STORY_MARK_RE.sub(_grab, reply).strip()
+    # 模型偶尔把内部工具调用当正文吐出来（[[zhihu_search:{...}]]）；这不是内容，清掉
+    clean = _TOOL_MARK_RE.sub("", clean)
     # 清理标记残留产生的多余空白/句尾标点
     clean = _RESIDUAL_MARK_RE.sub("", clean)
     clean = _re.sub(r"\s{2,}", " ", clean).strip(" ；;，,")
@@ -2096,6 +2102,14 @@ def _hot_card_from_post(row: dict) -> dict | None:
     }
 
 
+def _hot_card_relevance(text: str, query: str) -> int:
+    """网页搜索会带回同词泛帖；用同一套 2/3/4 字片段打分，挡住只蹭「古人」的。"""
+    grams = db._search_grams(query)
+    if not grams:
+        return 0
+    return sum(len(g) * 2 for g, _n in grams if g in (text or ""))
+
+
 def _hot_collect_cards(title: str, limit: int = 3) -> list[dict]:
     """热榜帖子卡：站内库存优先，不够再用公开网页搜索，不调用用户 token。"""
     cards, seen = [], set()
@@ -2124,6 +2138,8 @@ def _hot_collect_cards(title: str, limit: int = 3) -> list[dict]:
         lines.append("  " + u)
     if len(lines) > 1:
         for card in _search_result_to_story_cards("\n".join(lines)):
+            if len(title) >= 8 and _hot_card_relevance(card.get("title") or "", title) < 6:
+                continue
             if card["source_url"] not in seen:
                 seen.add(card["source_url"])
                 cards.append(card)
@@ -2382,6 +2398,26 @@ def _normalize_roundtable_acts(raw) -> list:
     if sum(len(a["lines"]) for a in acts) < 16:
         return []
     return acts
+
+
+@app.post("/api/debate/save")
+def debate_save(payload: dict):
+    """把一场辩论的收束卡写进「思考档案」；只存摘要，不存全量剧本。"""
+    profile = auth.parse_token(str((payload or {}).get("token") or "")) if (payload or {}).get("token") else None
+    if not profile:
+        return {"ok": False, "error": GUEST_LINE}
+    title = " ".join(str((payload or {}).get("title") or (payload or {}).get("motion") or "一场辩论").split())[:12]
+    motion = " ".join(str((payload or {}).get("motion") or "").split())[:60]
+    question = " ".join(str((payload or {}).get("question") or "这场讨论真正争的是什么？").split())[:60]
+    source_title = " ".join(str((payload or {}).get("source_title") or title).split())[:40]
+    sid = "debate:" + uuid.uuid4().hex[:10]
+    db.save_thought_record(
+        profile["nickname"], "default", sid,
+        topic_key="辩论", title=title, question=question,
+        source_title=source_title, source_label="辩论",
+        turn_count=3, material_count=0, msg_count=6, confidence=0.7,
+    )
+    return {"ok": True, "session_id": sid, "motion": motion}
 
 
 @app.post("/api/roundtable/script")
@@ -4362,6 +4398,19 @@ def _thought_items(uid: str, cid: str, sessions: list, records: list, limit: int
                 for f in ("session_id", "question", "updated_at", "title", "source_title", "source_label", "pending"):
                     cur[f] = item.get(f)
                 cur["topic_key"] = key
+    # 辩论收束记录不是 companion session，单独从 thought_records 里补进来
+    for rec in records:
+        sid = str(rec.get("session_id") or "")
+        if not sid.startswith("debate:") or sid in sess_map:
+            continue
+        item = dict(rec)
+        item["pending"] = False
+        item["title"] = _thought_clean_title(item.get("title")) or "一场辩论"
+        item["repeat_count"] = 1
+        item["session_ids"] = [sid]
+        key = "debate:" + sid
+        if key not in groups:
+            groups[key] = item
     items = list(groups.values())
     items.sort(key=lambda x: int(x.get("updated_at") or 0), reverse=True)
     return items[:max(1, min(limit, 20))]
@@ -4662,3 +4711,10 @@ if STATIC_DIR:
     # mount 放在所有 API 路由之后，作为兜底；/api/* 仍优先匹配
     app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
     log.info("静态页目录: %s", STATIC_DIR)
+
+try:
+    # 评论选题榜后台刷新：首次 30 分钟后，之后每 6 小时一轮；热榜接口只读缓存。
+    import watch as _watch
+    _watch.start_scheduler()
+except Exception:
+    log.exception("watch scheduler start failed")

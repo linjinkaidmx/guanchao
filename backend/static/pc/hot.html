@@ -92,7 +92,7 @@ document.write('<base href="'+(window.TZ_BASE||'')+'/pc/">');
     location.href=window.TZ_HOME+'?'+q.toString()
   }
   function render(d){
-    var items=d.items||[],ov=d.overview||{}
+    var thought=(d.thought||[]),items=thought.concat(d.items||[]),ov=d.overview||{}
     briefText.textContent=ov.text||'今天的热榜暂时没有取到。'
     briefMeta.textContent=(d.stale?'上次更新 ':'更新于 ')+(d.fetched_at||'刚刚')+' · 缓存 90 秒'
     chips.innerHTML=''
@@ -105,10 +105,10 @@ document.write('<base href="'+(window.TZ_BASE||'')+'/pc/">');
     }
     items.forEach(function(it,i){
       var card=document.createElement('article');card.className='pc-hot-card'
-      card.innerHTML='<div class="rank'+(i<3?' top':'')+'">'+esc(it.rank||i+1)+'</div>'+
+      card.innerHTML='<div class="rank'+(i<3?' top':'')+'">'+esc(it.badge||it.rank||i+1)+'</div>'+
         '<div><div class="item-title">'+esc(it.title||'')+'</div>'+
         '<div class="item-sum">'+esc(it.summary||'')+'</div>'+
-        '<div class="meta"><span class="heat">'+esc(it.heat_text||'')+'</span><span>'+esc(it.summary_kind==='zhihu_excerpt'?'知乎公开摘要':'摘要')+'</span><span class="go">›</span></div></div>'
+        '<div class="meta"><span class="heat">'+esc(it.heat_text||'')+'</span><span>'+esc(it.meta||(it.summary_kind==='zhihu_excerpt'?'知乎公开摘要':'摘要'))+'</span><span class="go">›</span></div></div>'
       card.addEventListener('click',function(){go(it)})
       list.appendChild(card)
     })

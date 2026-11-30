@@ -158,11 +158,44 @@ def _live(force: bool = False) -> tuple[list[dict], bool, str]:
         return [], True, _fmt(now)
 
 
+def _thought_items(limit: int = 6) -> list[dict]:
+    """评论号正在写的题：只读 watch 缓存，不在请求里抓网。"""
+    try:
+        import watch
+        rows = watch.feed(limit)
+    except Exception:
+        return []
+    out = []
+    for i, it in enumerate(rows):
+        out.append({
+            "rank": i + 1,
+            "badge": "思",
+            "title": it.get("event") or it.get("title") or "",
+            "url": it.get("url") or "",
+            "summary": it.get("clash") or "",
+            "heat_text": "",
+            "heat_value": 0,
+            "meta": "评论号在写 · 点开让看山陪你聊",
+            "thought": True,
+            "source": it.get("source") or "",
+            "score": it.get("score") or 0,
+            "summary_kind": "opinion_clash",
+        })
+    return out
+
+
 def get_board(period: str = "live", limit: int = 50, force: bool = False) -> dict:
     """只返回当前实时榜。period 参数保留兼容，不再提供周/月/年历史榜。"""
     n = max(1, min(int(limit or 50), 50))
     items, stale, fetched_at = _live(force=bool(force))
     overview = _overview(items)
+    thought = _thought_items(6)
+    if thought and items:
+        overview = {
+            "text": "今天能聊起来的是「%s」；热度第一的「%s」更像一条资讯。"
+                    % (thought[0]["title"], (items[0].get("title") or "")[:26]),
+            "clusters": overview.get("clusters") or [],
+        }
     return {
         "ok": bool(items),
         "period": "live",
@@ -176,6 +209,7 @@ def get_board(period: str = "live", limit: int = 50, force: bool = False) -> dic
         "overview": overview,
         "note": "知乎公开实时榜，90 秒缓存；摘要为知乎公开摘要，点标题看原帖。" +
                 (" 当前网络没更新成功，显示上一次结果。" if stale else ""),
+        "thought": thought,
         "items": [{
             "rank": it.get("rank") or 0,
             "title": it.get("title") or "",

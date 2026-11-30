@@ -47,7 +47,8 @@
   }
 
   function render(data) {
-    state.items = data && data.items ? data.items : []
+    var thought = (data && data.thought) || []
+    state.items = thought.concat((data && data.items) || [])
     state.fetchedAt = (data && data.fetched_at) || ''
     state.loaded = true
 
@@ -60,22 +61,28 @@
       listEl.innerHTML = '<div class="hot-empty">榜单暂时没取到。<br>点右下角“换一批”再试试。</div>'
       return
     }
+    if (thought.length) {
+      var head = document.createElement('div')
+      head.textContent = '评论号正在写 · 这几条能争起来'
+      head.style.cssText = 'padding:6px 16px 8px;font-size:12px;letter-spacing:.4px;color:#8a7452'
+      listEl.appendChild(head)
+    }
 
     state.items.forEach(function (item, index) {
       var row = document.createElement('button')
       row.type = 'button'
-      row.className = 'hot-row'
+      row.className = 'hot-row' + (item.thought ? ' hot-row-thought' : '')
       var rank = Number(item.rank || index + 1)
+      var rankTxt = item.badge ? esc(item.badge) : (rank < 10 ? '0' + rank : String(rank))
+      var metaTxt = item.meta ? esc(item.meta) : '点开让看山陪你聊'
       row.innerHTML =
-        '<span class="hot-rank ' + (rank <= 3 ? 'top' : '') + '">' +
-          (rank < 10 ? '0' + rank : String(rank)) +
-        '</span>' +
+        '<span class="hot-rank ' + (rank <= 3 ? 'top' : '') + '">' + rankTxt + '</span>' +
         '<span class="hot-main">' +
           '<span class="hot-row-title">' + esc(item.title || '') + '</span>' +
           (item.summary ? '<span class="hot-row-sum">' + esc(item.summary) + '</span>' : '') +
           '<span class="hot-row-meta">' +
             (item.heat_text ? '<span class="hot-heat">' + esc(item.heat_text) + '</span>' : '') +
-            '<span>点开让看山陪你聊</span>' +
+            '<span>' + metaTxt + '</span>' +
           '</span>' +
         '</span>' +
         '<span class="hot-arrow">›</span>'

@@ -133,3 +133,5 @@ _restart_ok.txt
 # 一次性开发/调试脚本归档目录
 scripts/_dev/
 backend/_dev/
+
+backend/_watch_cache.json
