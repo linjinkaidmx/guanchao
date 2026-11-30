@@ -2022,7 +2022,7 @@ def _hot_intent_card(hot=None) -> dict:
             {"label": "先了解背景", "description": "发生了什么、真假和来龙去脉", "value": "understand"},
             {"label": "看不同说法", "description": "几种立场对照，不急着下结论", "value": "compare"},
             {"label": "我有话想说", "description": "先讲你的判断或感受", "value": "opine"},
-            {"label": "这事跟我有关", "description": "想聊自己的处境或怎么办", "value": "personal"},
+            {"label": "这事跟我有关", "description": "这条落到我身上，会怎样", "value": "personal"},
             {"label": "先随便看看", "description": "不用整理，轻松聊两句", "value": "browse"},
         ],
         "allow_other": True,
@@ -2046,6 +2046,40 @@ def _hot_ref_block(hot) -> str:
 
 def _hot_lead(hot) -> str:
     return _HOT_PERIOD_LABEL[_hot_period(hot)] + "上这条「" + _hot_title(hot, 40) + "」，我看到了。"
+
+
+def _hot_brief(title: str, limit: int = 2) -> str:
+    """站内库存里找这条热榜对应的帖子，把正文摘成一段能谈的素材。
+
+    站内是 2/3 字滑窗匹配，容易捞到「如何看待 XX」这类同头不同事的帖子，
+    所以设一道重合度门槛：不够像就不要，宁可没素材，也不给错的素材。
+    """
+    def grams(s):
+        return {s[i:i + 2] for i in range(max(0, len(s) - 1))} if s else set()
+
+    base = "".join(str(title or "").split())[:60]
+    gq = grams(base)
+    lines = []
+    try:
+        for row in db.search_story_posts(title, limit):
+            t = " ".join(str(row.get("title") or "").split())[:80]
+            if not t:
+                continue
+            gt = grams("".join(t.split()))
+            if not gq or not gt or len(gq & gt) / min(len(gq), len(gt)) < 0.42:
+                continue
+            s = " ".join(str(row.get("content") or row.get("summary") or "").split())[:220]
+            if s and s.replace(" ", "")[:80] == t.replace(" ", "")[:80]:
+                s = ""
+            lines.append("- " + t)
+            if s:
+                lines.append("  " + s)
+    except Exception:
+        log.exception("hot brief failed")
+    if not lines:
+        return ""
+    return ("【这条热榜对应的帖子材料，摘要不是全文；谈的时候就谈这里面的具体说法】\n"
+            + "\n".join(lines) + "\n")
 
 
 def _hot_card_from_post(row: dict) -> dict | None:
@@ -2137,17 +2171,41 @@ def _hot_branch_prepare(hot, intent: str) -> tuple[str, list[dict], list[dict]]:
             cards, [{"label": "轻松看看", "status": "给了 1 篇", "saved": False}],
         )
     if intent == "opine":
+        brief = _hot_brief(title, 2)
         return (
-            "【用户动机：我有话想说】\n先接住用户，不要搜帖子，不要列资料。"
-            "让 TA 先说自己的判断或感受；可以问一句“你更倾向哪种说法？”。"
-            "等 TA 说完，再决定要不要找对照。",
+            "【用户动机：我有话想说】\n"
+            "先接住用户，不要搜帖子，不要列资料。让 TA 先说自己的判断或感受；可以问一句“你更倾向哪种说法？”。\n"
+            "TA 说过一轮之后，就必须落回帖子：引用标题里的一个具体说法（原词），"
+            "说明他这个判断和它是印证还是冲突。\n"
+            "不要一直只做倾听和追问，也不要连着一轮以上不碰帖子。\n"
+            + brief,
             [], [{"label": "听你说", "status": "先不搜资料", "saved": False}],
         )
     if intent == "personal":
+        brief = _hot_brief(title, 2)
         return (
-            "【用户动机：这事跟我有关】\n这一轮只问一个具体事实，不给建议、不判断、不替代解释。"
-            "回复只保留一个问句，不超过 40 字。例：“你说这事跟你有关，是工作上的，还是家里的？”",
+            "【用户动机：这事跟我有关】\n"
+            "第一轮：先用标题里的一个具体说法起头（原词，不要转述），再问一个具体事实，"
+            "不超过 50 字，不评判、不给建议。\n"
+            "从第二轮起必须落回帖子：把他说的处境接到帖子里的具体说法、当事人、数字或某一方的判断上，"
+            "问他怎么看那一点。\n"
+            "不许连着两轮只问不答；每两轮至少有一轮要先给出明确判断，再问。\n"
+            "任何时候都不要把对话变成对他的心理访谈——他要聊的是这条热点，不是他自己。\n"
+            + brief,
             [], [{"label": "听你说", "status": "先问一个具体事实", "saved": False}],
+        )
+    if intent == "other":
+        brief = _hot_brief(title, 2)
+        return (
+            "【仍在这条热榜下，动机已经问过，不再问动机】\n"
+            "这一轮固定三步，顺序不能变：\n"
+            "1) 第一句必须引用帖子标题里的一个具体说法（原词，不要转述成自己的话），"
+            "并就那个说法给出你的一句判断；\n"
+            "2) 再把他说的事接到那个说法上：他的经历在哪一点上印证了它，或者推翻了它；\n"
+            "3) 最后最多问一个问题。\n"
+            "不要用他的话开头，不要只做心理描述，不要连着两轮都在问。\n"
+            + brief,
+            [], [],
         )
     return ("", [], [])
 
@@ -2470,7 +2528,7 @@ def companion_chat(req: CompanionChatRequest):
                     "\n\n【热榜第一轮】只承接一句，并输出一个 [[ask:{...}]] 动机卡；"
                     "不要检索、不要推帖子。问题用「这条热榜，你现在更想做什么？」"
                 )
-        elif hot_intent and hot_intent != "other":
+        elif hot_intent:
             hot_branch_extra, hot_branch_cards, hot_branch_trace = _hot_branch_prepare(hot, hot_intent)
             if hot_branch_extra:
                 sys_prompt += "\n\n" + hot_branch_extra
@@ -2673,7 +2731,7 @@ def companion_chat_stream(req: CompanionChatRequest):
                     "\n\n【热榜第一轮】只承接一句，并输出一个 [[ask:{...}]] 动机卡；"
                     "不要检索、不要推帖子。问题用「这条热榜，你现在更想做什么？」"
                 )
-        elif hot_intent and hot_intent != "other":
+        elif hot_intent:
             hot_branch_extra, hot_branch_cards, hot_branch_trace = _hot_branch_prepare(hot, hot_intent)
             if hot_branch_extra:
                 sys_prompt += "\n\n" + hot_branch_extra
