@@ -59,7 +59,7 @@
     metaEl.textContent = (data && data.stale ? '上次整理 ' : '整理于 ') +
       (state.fetchedAt || '刚刚') +
       (state.items[0]
-        ? ' · 今天最值得争的是「' + shortText(state.items[0].title, 22) + '」'
+        ? ' · 今天最值得争的是「' + shortText(state.items[0].title, 22) + '」 · 共 ' + state.items.length + ' 条'
         : ' · 今天还没筛出能争的题')
 
     listEl.innerHTML = ''
@@ -80,7 +80,9 @@
         '<span class="hot-rank">' + rankTxt + '</span>' +
         '<span class="hot-main">' +
           '<span class="hot-row-title">' + esc(item.title || '') + '</span>' +
-          (item.summary ? '<span class="hot-row-sum">' + esc(item.summary) + '</span>' : '') +
+          (item.summary && window.innerWidth <= 900 && location.pathname.indexOf('/pc/') < 0
+            ? '<span class="hot-row-sum">' + esc(item.summary) + '</span>'
+            : '') +
           '<span class="hot-row-meta">' +
             (item.heat_text ? '<span class="hot-heat">' + esc(item.heat_text) + '</span>' : '') +
             '<span>' + metaTxt + '</span>' +
@@ -90,6 +92,14 @@
       row.addEventListener('click', function () { openItem(item) })
       listEl.appendChild(row)
     })
+    var more = document.getElementById('hotMore')
+    if (!more) {
+      more = document.createElement('div')
+      more.id = 'hotMore'
+      more.className = 'hot-more'
+      listEl.parentNode.insertBefore(more, listEl.nextSibling)
+    }
+    more.textContent = '共 ' + state.items.length + ' 条 · 滚动查看'
   }
 
   function fetchHot(force) {
@@ -296,3 +306,4 @@
   fetchHot(false)
   window.TZHotScroll = { open: open, close: close, refresh: function () { return fetchHot(true) } }
 })()
+

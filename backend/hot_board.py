@@ -160,7 +160,7 @@ def _live(force: bool = False) -> tuple[list[dict], bool, str]:
         return [], True, _fmt(now)
 
 
-def _thought_items(limit: int = 6) -> list[dict]:
+def _thought_items(limit: int = 10) -> list[dict]:
     """评论号正在写的题：只读 watch 缓存，不在请求里抓网。"""
     try:
         import watch
@@ -175,8 +175,9 @@ def _thought_items(limit: int = 6) -> list[dict]:
             "title": it.get("event") or it.get("title") or "",
             "url": it.get("url") or "",
             "summary": it.get("clash") or "",
-            "heat_text": "",
-            "heat_value": 0,
+            "heat_text": it.get("heat_text") or ("热度 %s" % it.get("hot_score") if it.get("hot_score") else ""),
+            "heat_value": it.get("heat_value") or 0,
+            "hot_score": it.get("hot_score") or 0,
             "meta": "评论号在写 · 点开让看山陪你聊",
             "thought": True,
             "source": it.get("source") or "",
@@ -187,15 +188,10 @@ def _thought_items(limit: int = 6) -> list[dict]:
 
 
 def _board(thought: list[dict], items: list[dict], n: int = 10) -> list[dict]:
-    """右栏就这 10 条：先放能争的，再按热度补足，编号统一 01-10。"""
-    out = []
-    tz = sorted(thought, key=lambda x: -(x.get("score") or 0))
-    take = min(len(tz), max(3, n // 2))
-    out.extend(tz[:take])
-    hot = sorted(items, key=lambda x: -(x.get("heat_value") or 0))
-    out.extend(hot[:max(0, n - len(out))])
+    """只排思辨题，不混纯资讯。有对应热搜的按它的真实热度，没有的按判分。"""
+    ranked = sorted(thought, key=lambda x: (-(x.get("hot_score") or 0), -(x.get("score") or 0)))
     rows = []
-    for i, it in enumerate(out[:n]):
+    for i, it in enumerate(ranked[:n]):
         row = dict(it)
         row["rank"] = i + 1
         rows.append(row)
@@ -207,11 +203,11 @@ def get_board(period: str = "live", limit: int = 50, force: bool = False) -> dic
     n = max(1, min(int(limit or 50), 50))
     items, stale, fetched_at = _live(force=bool(force))
     overview = _overview(items)
-    thought = _thought_items(6)
+    thought = _thought_items(10)
     if thought and items:
         overview = {
-            "text": "今天能聊起来的是「%s」；热度第一的「%s」更像一条资讯。"
-                    % (thought[0]["title"], (items[0].get("title") or "")[:26]),
+            "text": "今天评论号在写的是「%s」；这一类题一共 %d 条，按站内热度排。"
+                    % (thought[0]["title"], len(thought)),
             "clusters": overview.get("clusters") or [],
         }
     return {
@@ -234,8 +230,9 @@ def get_board(period: str = "live", limit: int = 50, force: bool = False) -> dic
             "title": it.get("title") or "",
             "url": it.get("url") or "",
             "summary": it.get("summary") or "",
-            "heat_text": it.get("heat_text") or "",
+            "heat_text": it.get("heat_text") or ("热度 %s" % it.get("hot_score") if it.get("hot_score") else ""),
             "heat_value": it.get("heat_value") or 0,
+            "hot_score": it.get("hot_score") or 0,
             "summary_kind": "zhihu_excerpt",
         } for it in items[:n]],
     }

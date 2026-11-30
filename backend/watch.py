@@ -374,11 +374,77 @@ def judge(items, size=5):
     return out
 
 
+def _dedupe_events(items):
+    """同一件事被几个号写了，只留分最高的那一条。"""
+    import difflib
+    kept, names = [], []
+    for it in items:
+        ev = str(it.get("event") or "")
+        if ev and any(difflib.SequenceMatcher(None, ev, k).ratio() > 0.75 for k in names):
+            continue
+        names.append(ev)
+        kept.append(it)
+    return kept
+
+
+def _social_heat(items):
+    """把议题对到当前知乎榜上的同一件事，取它真实的热度。对不上就留空。"""
+    import json
+    import service
+    try:
+        import hot_board
+        rows = hot_board.fetch_total(50)
+    except Exception:
+        log.exception("social heat fetch failed")
+        return {}
+    if not rows or not items:
+        return {}
+    cand = "\n".join("%d. %s（%s）" % (k, (r.get("title") or "")[:38], r.get("heat_text") or "")
+                     for k, r in enumerate(rows))
+    qs = "\n".join("%d. %s｜%s" % (k, it.get("event") or "", it.get("clash") or "")
+                   for k, it in enumerate(items))
+    sys_prompt = (
+        "左边是评论号正在写的议题，右边是当前知乎热榜。\n"
+        "给每个议题找热榜上「讲的是同一件事」的那一条：同一个事件、同一起争议、同一个人，"
+        "不是同一个词。找不到就给 -1，不要硬配。\n"
+        '只输出 JSON 数组：[{"i":议题序号,"j":榜条序号}]，不要别的话。'
+    )
+    user = "议题：\n%s\n\n热榜：\n%s" % (qs, cand)
+    for _ in range(2):
+        try:
+            raw = service.chat_text(
+                [{"role": "system", "content": sys_prompt}, {"role": "user", "content": user}],
+                temperature=0, slot=getattr(service, "COMPANION_AUX_SLOT", None), timeout=60,
+            )
+            raw = re.sub(r"<\|[^|]*\|>", "", raw)
+            a, b_ = raw.find("["), raw.rfind("]")
+            if not (0 <= a < b_):
+                continue
+            data = json.loads(raw[a:b_ + 1])
+            out = {}
+            for row in data:
+                if not isinstance(row, dict):
+                    continue
+                try:
+                    i, j = int(row.get("i")), int(row.get("j"))
+                except Exception:
+                    continue
+                if 0 <= i < len(items) and 0 <= j < len(rows):
+                    out[items[i].get("event")] = (float(rows[j].get("heat_value") or 0),
+                                                  str(rows[j].get("heat_text") or ""))
+            return out
+        except Exception:
+            log.exception("social heat judge failed")
+        time.sleep(2)
+    return {}
+
+
 def rank(days=30, thr=0.45):
     items = [it for it in collect(days) if it["source_id"] == "wyzx"]
     items = judge(items)
     good = [it for it in items if it["ok"] and it["score"] >= thr]
     good.sort(key=lambda x: (x["score"], -x["days"]), reverse=True)
+    good = _dedupe_events(good)
     bad = [it for it in items if not it["ok"] or it["score"] < thr]
     return good, bad
 
@@ -406,16 +472,26 @@ def report_v3(days=30, top=12):
 CACHE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_watch_cache.json")
 
 
-def refresh(days=14, keep=6):
+def refresh(days=14, keep=12):
     """跑一轮，把合格题落成缓存；热榜接口只读缓存，不在请求里抓网。"""
     good, bad = rank(days)
+    picked = good[:keep]
+    heat = _social_heat(picked)
+    items = []
+    for it in picked:
+        hv, ht = heat.get(it.get("event"), (0.0, ""))
+        days = float(it.get("days") or 0)
+        fresh = 1.0 if days <= 0 else 0.9 if days <= 1 else 0.8 if days <= 2 \
+            else 0.7 if days <= 3 else 0.55 if days <= 5 else 0.4
+        hot = round(100 * (0.5 * min(1.0, hv / 5000000.0) + 0.3 * float(it["score"]) + 0.2 * fresh))
+        items.append({"event": it["event"], "clash": it["clash"],
+                      "score": round(float(it["score"]), 2),
+                      "title": it["title"], "url": it["url"],
+                      "source": it["source"], "date": it["date"],
+                      "heat_value": hv, "heat_text": ht, "hot_score": hot})
     payload = {"at": time.time(), "days": days,
                "candidates": len(good) + len(bad),
-               "items": [{"event": it["event"], "clash": it["clash"],
-                          "score": round(float(it["score"]), 2),
-                          "title": it["title"], "url": it["url"],
-                          "source": it["source"], "date": it["date"]}
-                         for it in good[:keep]]}
+               "items": items}
     tmp = CACHE_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=1)

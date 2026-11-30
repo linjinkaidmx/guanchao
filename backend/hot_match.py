@@ -72,6 +72,7 @@ def choose(event: str, clash: str, items: list) -> list:
                 slot=getattr(service, "COMPANION_AUX_SLOT", None),
                 timeout=60,
             )
+            raw = raw.replace("<|endoftext|>", "")
             s, e = raw.find("["), raw.rfind("]")
             if not (0 <= s < e):
                 continue

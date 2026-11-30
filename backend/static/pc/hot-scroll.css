@@ -213,6 +213,19 @@
   scrollbar-width:none;
 }
 #hotScroll .hot-list::-webkit-scrollbar{display:none;}
+#hotScroll .hot-more{
+  position:absolute;
+  left:0;
+  right:0;
+  bottom:52px;
+  text-align:center;
+  font-size:12px;
+  line-height:1;
+  letter-spacing:.02em;
+  color:#9a7a58;
+  z-index:3;
+  pointer-events:none;
+}
 #hotScroll .hot-row{
   width:100%;
   display:grid;
@@ -223,7 +236,7 @@
   border:none;
   border-radius:13px;
   background:transparent;
-  padding:11px 8px 12px;
+  padding:9px 8px 10px;
   text-align:left;
   color:#2d261d;
   font-family:inherit;
@@ -375,3 +388,13 @@ body.hot-scroll-open #tk-kanshan-pet{
 
 /* 编号统一红：01 到 10 同一个颜色 */
 #hotScroll .hot-rank, #hotScroll .hot-rank.top{color:#c75d4d;}
+
+
+/* 电脑端（>=901px）：热榜只留标题+热度，10 条一屏铺满，不靠 body class */
+@media (min-width:901px){
+  #hotScroll .hot-row-sum{display:none!important;}
+  #hotScroll .hot-row{padding:8px 8px 9px!important;}
+  #hotScroll .hot-row-title{font-size:15px!important; line-height:1.3!important;}
+  #hotScroll .hot-row-meta{margin-top:3px!important;}
+  #hotScroll .hot-paper{top:150px!important; bottom:110px!important;}
+}
