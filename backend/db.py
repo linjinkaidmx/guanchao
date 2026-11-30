@@ -2462,6 +2462,34 @@ def get_active_post_talk(uid: str, chat_session_id: str) -> dict | None:
     return d
 
 
+def get_recent_post_talk(uid: str, chat_session_id: str = "", hours: int = 24) -> dict | None:
+    """右栏「观点」用：优先同一个聊天会话里未收束的单帖深聊；
+    没有就退到最近一天内聊够轮数的任意一条，刷新或换了会话也接得上。"""
+    sql = ("SELECT id, uid, post_id, chat_session_id, stage, user_turns, state, status,"
+           " created_at, updated_at FROM post_talk_session")
+    with _lock:
+        row = None
+        if chat_session_id:
+            row = _conn_checked().execute(
+                sql + " WHERE uid = ? AND chat_session_id = ? AND status = 'active'"
+                      " ORDER BY id DESC LIMIT 1",
+                (str(uid or "")[:80], str(chat_session_id or "")[:60])).fetchone()
+        if not row:
+            row = _conn_checked().execute(
+                sql + " WHERE uid = ? AND user_turns >= 2 AND status IN ('active','done')"
+                      " AND datetime(updated_at) >= datetime('now','localtime','-%d hours')"
+                      " ORDER BY id DESC LIMIT 1" % max(1, int(hours or 24)),
+                (str(uid or "")[:80],)).fetchone()
+    if not row:
+        return None
+    d = dict(row)
+    try:
+        d["state"] = json.loads(d.get("state") or "{}")
+    except Exception:
+        d["state"] = {}
+    return d
+
+
 def close_active_post_talk(uid: str, chat_session_id: str, status: str = "abandoned") -> None:
     """同一聊天会话只保留一个活跃单帖会话；开新帖时把旧的标成 abandoned。"""
     with _lock:

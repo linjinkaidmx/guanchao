@@ -34,6 +34,7 @@ import debate_engine
 import skill_loader
 import db
 import hot_board
+import opinion
 import post_talk
 import web_fallback
 import service
@@ -3214,6 +3215,59 @@ def post_talk_end(payload: dict):
     db.update_post_talk_session(sid, result.get("state") or {}, "done")
     return {"ok": True, "session_id": sid, "reply": result.get("reply") or "",
             "done": True, "stage": "close"}
+
+
+@app.post("/api/opinion/latest")
+def opinion_latest(payload: dict):
+    """右栏「观点」的会话来源：当前这场，没有就退到最近一天里聊够轮数的那场。"""
+    req = payload or {}
+    profile = auth.parse_token(str(req.get("token") or ""))
+    if not profile:
+        return {"ok": False, "error": "请先登录"}
+    chat_sid = str(req.get("chat_session_id") or "").strip()[:60]
+    sess = db.get_recent_post_talk(profile["nickname"], chat_sid)
+    if not sess:
+        return {"ok": True, "found": False}
+    state = sess.get("state") or {}
+    return {"ok": True, "found": True,
+            "session_id": sess.get("id"),
+            "post_id": sess.get("post_id") or 0,
+            "post_title": state.get("post_title") or "",
+            "stage": sess.get("stage") or "open",
+            "status": sess.get("status") or "active",
+            "user_turns": int(state.get("user_turns") or sess.get("user_turns") or 0),
+            "enough": opinion.enough(state)}
+
+
+@app.post("/api/opinion/distill")
+def opinion_distill(payload: dict):
+    """把一轮读帖共思收成一篇用户自己的短文，给右栏「观点」用。
+
+    只读会话里已经发生过的内容，不写库、不改会话状态；
+    用户点整理不算收束，还能继续说。
+    """
+    req = payload or {}
+    profile = auth.parse_token(str(req.get("token") or ""))
+    if not profile:
+        return {"ok": False, "error": "请先登录"}
+    try:
+        sid = int(req.get("session_id") or 0)
+    except Exception:
+        sid = 0
+    sess = db.get_post_talk_session(sid) if sid else None
+    if not sess or sess.get("uid") != profile["nickname"]:
+        return {"ok": False, "error": "这场对话不在了"}
+    state = sess.get("state") or {}
+    if not opinion.enough(state):
+        return {"ok": False, "need_more": True, "error": "再聊两句，观点才立得住"}
+    post = db.get_story_post(int(sess.get("post_id") or 0)) or {}
+    title = str(post.get("title") or state.get("post_title") or "")
+    try:
+        art = opinion.distill(state, title, int(sess.get("post_id") or 0))
+    except Exception:
+        log.exception("opinion distill failed")
+        return {"ok": False, "error": "这次没整理出来，再试一次"}
+    return {"ok": True, "session_id": sid, **art}
 
 
 @app.get("/api/hot")

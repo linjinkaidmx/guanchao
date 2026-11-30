@@ -75,6 +75,10 @@ FILES = [
     ("../.claude/skills/debate-side/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/debate-side/SKILL.md"),
     ("../.claude/skills/debate-judge/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/debate-judge/SKILL.md"),
     ("../.claude/skills/thinking-lens/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/thinking-lens/SKILL.md"),
+    ("opinion.py", "opinion.py"),
+    ("../.claude/skills/opinion-distill/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/opinion-distill/SKILL.md"),
+    ("static/pc/pc-opinion.css", "static/pc/pc-opinion.css"),
+    ("static/pc/pc-opinion.js", "static/pc/pc-opinion.js"),
 ]
 
 

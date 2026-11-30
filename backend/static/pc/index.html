@@ -714,6 +714,7 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
 </style>
 <link rel="stylesheet" href="pc-panels.css?v=20261129desk4">
 <link rel="stylesheet" href="pc-study.css?v=20261130brand1">
+<link rel="stylesheet" href="pc-opinion.css?v=20261130op2">
 </head>
 <body class="pc-mode">
   <div class="pc-app">
@@ -989,6 +990,31 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
     <div class="pc-rail-foot">观潮 · 让信息回到人</div>
   </div>
 
+  <div class="pc-op" id="pcOpinion">
+    <div class="pc-op-top">
+      <div class="pc-op-kicker"><b>观点</b><span id="pcOpMeta">这一轮</span></div>
+    </div>
+    <div class="pc-op-stage" id="pcOpStage"></div>
+    <div class="pc-op-bar" id="pcOpBar" hidden>
+      <span class="pc-op-count" id="pcOpCount"></span>
+      <div class="pc-op-btns" id="pcOpBtnsView">
+        <button class="pc-op-btn" data-act="copy" type="button" aria-label="复制文字" title="复制文字">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M15 5.6A2.6 2.6 0 0 0 12.4 3H5.6A2.6 2.6 0 0 0 3 5.6v6.8A2.6 2.6 0 0 0 5.6 15"/></svg>
+        </button>
+        <button class="pc-op-btn" data-act="edit" type="button" aria-label="编辑正文" title="编辑正文">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4.2L18.4 9.8a2.9 2.9 0 0 0-4.2-4.2L4 15.8V20z"/><path d="M13.2 6.6l4.2 4.2"/></svg>
+        </button>
+        <button class="pc-op-btn" data-act="share" type="button" aria-label="生成图片转发" title="生成图片转发">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.6"/><path d="M12 16.2V8.6"/><path d="M8.7 11.8L12 8.5l3.3 3.3"/></svg>
+        </button>
+      </div>
+      <div class="pc-op-btns" id="pcOpBtnsEdit" hidden>
+        <button class="pc-op-txt" id="pcOpCancel" type="button">取消</button>
+        <button class="pc-op-txt pc-op-txt-main" id="pcOpSave" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
   <div class="pc-rail-panel" id="pcRailPanel" aria-hidden="true">
     <button class="pc-panel-close" id="pcRailClose" type="button" aria-label="关闭我的画像">×</button>
     <div id="pcProfile"></div>
@@ -1014,6 +1040,7 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
   <script src="pc.js?v=20261129actor13"></script>
   <script src="pc-profile.js?v=20261129guangchao1"></script>
   <script src="chat.js?v=20261129actor13"></script>
+<script src="pc-opinion.js?v=20261130op4"></script>
 
 <script>
 (function(){
@@ -1082,6 +1109,7 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
 </script>
 </body>
 </html>
+
 
 
 
