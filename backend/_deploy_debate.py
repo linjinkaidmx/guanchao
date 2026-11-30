@@ -82,6 +82,7 @@ FILES = [
     ("hot_board.py", "hot_board.py"),
     ("watch.py", "watch.py"),
     ("hot_match.py", "hot_match.py"),
+    ("notes_collect.py", "notes_collect.py"),
     ("_watch_cache.json", "_watch_cache.json"),
 ]
 

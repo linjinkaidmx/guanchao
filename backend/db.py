@@ -2822,20 +2822,31 @@ def search_story_posts(query: str, limit: int = 5) -> list[dict]:
     return scored[:max(1, min(int(limit or 5), 10))]
 
 
-def story_posts_for_match(limit: int = 240) -> list[dict]:
+def story_posts_for_match(limit: int = 420, kind: str = "all") -> list[dict]:
     """给「模型判同一件事」用的候选池：不做任何关键词过滤。
 
-    关键词只该用来捞，不该用来判。这里只按时间倒序取最近的一批，
-    谁跟议题有关，交给模型读完再说。
+    关键词只该用来捞，不该用来判。kind 可只取站外评论（comment）或知乎库存，
+    评论是真人评论、带明确立场，优先用它们；知乎库存质量参差，放在后面补。
     """
+    total = max(40, min(int(limit or 420), 600))
+    if kind == "comment":
+        parts = [("source_kind = 'comment'", total)]
+    elif kind == "zhihu":
+        parts = [("(batch LIKE 'zhihu_stock%' OR source_kind = 'zhihu')", total)]
+    else:
+        parts = [("source_kind = 'comment'", int(total * 0.6)),
+                 ("(batch LIKE 'zhihu_stock%' OR source_kind = 'zhihu')", int(total * 0.4))]
+    out = []
     with _lock:
-        rows = _conn_checked().execute(
-            "SELECT id, title, source_url, source_author, summary, domain"
-            " FROM story_posts WHERE (batch LIKE 'zhihu_stock%' OR source_kind = 'zhihu')"
-            " ORDER BY id DESC LIMIT ?",
-            (max(1, min(int(limit or 240), 600)),),
-        ).fetchall()
-    return [dict(r) for r in rows]
+        conn = _conn_checked()
+        for cond, n in parts:
+            rows = conn.execute(
+                "SELECT id, title, source_url, source_author, summary, domain"
+                " FROM story_posts WHERE " + cond + " AND LENGTH(title) >= 8" +
+                " ORDER BY id DESC LIMIT ?", (max(20, n),),
+            ).fetchall()
+            out.extend(dict(r) for r in rows)
+    return out
 
 
 def get_story_post(post_id: int) -> dict | None:

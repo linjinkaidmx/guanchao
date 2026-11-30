@@ -18,24 +18,26 @@ log = logging.getLogger(__name__)
 _HERE = os.path.dirname(os.path.abspath(__file__))
 CACHE_PATH = os.path.join(_HERE, "_match_cache.json")
 CACHE_TTL = 7 * 86400
-POOL_LIMIT = 240
-BATCH = 100
+POOL_LIMIT = 420
+BATCH = 120
 LOCK = threading.Lock()
 
 _SYS = (
-    "你在给一条热榜议题挑可以对照的知乎帖子。\n"
-    "判据不是「都聊同一个话题」，而是「它替这条争点表了态」。\n"
-    "举例，争点是「个人困境该归家庭还是结构」：\n"
-    "  · 「你和父母的关系决定你和世界的关系」算——它站在归因于家庭这一边；\n"
-    "  · 「和父母关系怎么处理、如何相处」不算——它在教方法，没回答归谁；\n"
-    "  · 「婚姻制度下婆媳是什么关系、原生家庭与新生家庭的边界」不算——"
-    "它只是在解释一个概念，顺手用了「原生家庭」这个词，没回答归因。\n"
-    "也就是说，一条帖子必须能被概括成「它主张 X」，而 X 是这条争点的一个答案；"
-    "只是沾到同一个话题、同一个词的，都不要。\n"
-    "摘要太短、看不出它站在哪一边的，也不要——不确定就当没有。\n"
-    "最多挑 3 条，同一个立场只挑一条——不要给两篇说同一句话的。\n"
-    "宁可一条都不给，也不要凑数。\n"
-    '只输出 JSON 数组，形如 [{"i":编号,"why":"一句话说清它主张什么、对上争点哪一边"}]，不要别的话。'
+    "你在给一条热榜议题挑可以对照的评论。\n"
+    "判据两条，缺一不可：\n"
+    "一、落在同一类处境上——同类当事人（劳动者、求职者、家长、患者、租客），"
+    "同类代价（谁出钱、谁担责、谁被牺牲）；\n"
+    "二、有一个能被概括成「它主张 X」的判断，而这个 X 跟这条争点能对上话。\n"
+    "不要求写的是同一个案子。评的是另一件事、但属于同一类处境，算，这种恰好是最好的对照。\n"
+    "不要的：科普介绍（某条规定怎么算、某个行业怎么发展）、只教方法不给判断、"
+    "新闻转述、纯抒情、只是出现相同的词。\n"
+    "反例：争点「个人困境该归家庭还是结构」，一篇讲「和父母关系怎么处理」的不算——"
+    "它在教方法；一篇讲「婚姻制度下婆媳是什么法律关系」的不算——它在解释概念。\n"
+    "最多挑 3 条，通常 1 到 2 条就够。只有一条真对得上，就只给一条；\n"
+    "一条都没有，就给空数组。\n"
+    "每条给一个 fit 分（0-10）：9-10 是同一类处境的直接对照；7-8 是明确同类、能对话；\n"
+    "5-6 只是沾边；4 以下无关。只输出 fit >= 7 的，其余不要写。\n"
+    '只输出 JSON 数组：[{"i":编号,"fit":0-10,"why":"一句话说清它主张什么、和议题在哪一点上对得上"}]，不要别的话。'
 )
 
 
@@ -77,7 +79,11 @@ def choose(event: str, clash: str, items: list) -> list:
             out = []
             for row in data:
                 if isinstance(row, dict) and row.get("i") is not None:
-                    out.append((str(row.get("i")).strip(), str(row.get("why") or "")[:60]))
+                    try:
+                        fit = float(row.get("fit") or 0)
+                    except Exception:
+                        fit = 0.0
+                    out.append((str(row.get("i")).strip(), str(row.get("why") or "")[:60], fit))
             return out
         except Exception:
             log.exception("hot match judge failed")
@@ -85,9 +91,9 @@ def choose(event: str, clash: str, items: list) -> list:
     return []
 
 
-def _pool() -> list:
+def _pool(kind: str = "comment") -> list:
     try:
-        rows = db.story_posts_for_match(POOL_LIMIT)
+        rows = db.story_posts_for_match(POOL_LIMIT, kind)
     except Exception:
         log.exception("load candidate pool failed")
         return []
@@ -100,7 +106,11 @@ def _judge_pool(event: str, clash: str, pool: list) -> list:
     for start in range(0, len(pool), BATCH):
         chunk = pool[start:start + BATCH]
         items = [(str(start + i), c.get("title"), c.get("summary")) for i, c in enumerate(chunk)]
-        for label, why in choose(event, clash, items):
+        for row in choose(event, clash, items):
+            label, why = row[0], row[1]
+            fit = row[2] if len(row) > 2 else 0.0
+            if fit < 7:
+                continue
             try:
                 idx = int(label)
             except Exception:
@@ -185,19 +195,26 @@ def pick_cards(event: str, clash: str = "", limit: int = 3, use_cache: bool = Tr
         if use_cache and ent and time.time() - float(ent.get("at") or 0) <= CACHE_TTL:
             cards = [c for c in (_card(i) for i in (ent.get("ids") or [])) if c]
             return cards[:limit]
-        pool = _pool()
-        hits = _dedupe(_judge_pool(event, clash, pool))
+        hits = []
+        pooled = 0
+        for kind in ("comment", "zhihu"):
+            if len(hits) >= limit:
+                break
+            pool = _pool(kind)
+            pooled += len(pool)
+            hits.extend(_judge_pool(event, clash, pool))
+        hits = _dedupe(hits)
         ids = [h["id"] for h in hits][:limit]
         cache[key] = {
             "at": time.time(),
             "event": event,
             "clash": clash,
             "ids": ids,
-            "pool": len(pool),
+            "pool": pooled,
             "why": [h["why"] for h in hits][:limit],
         }
         _write_cache(cache)
-        log.info("hot match %s -> %d/%d", event[:20], len(ids), len(pool))
+        log.info("hot match %s -> %d/%d", event[:20], len(ids), pooled)
         return [c for c in (_card(i) for i in ids) if c]
 
 

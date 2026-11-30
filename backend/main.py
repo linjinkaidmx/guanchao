@@ -2150,8 +2150,9 @@ def _hot_collect_cards(title: str, limit: int = 3, clash: str = "") -> list[dict
         return []
 
     try:
-        picked = [lab for lab, _why in hot_match.choose(
-            title, clash, [(c["label"], c["title"], c["snippet"]) for c in cand])]
+        picked = [row[0] for row in hot_match.choose(
+            title, clash, [(c["label"], c["title"], c["snippet"]) for c in cand])
+            if len(row) < 3 or row[2] >= 7]
     except Exception:
         log.exception("hot web judge failed")
         picked = []
