@@ -26,6 +26,11 @@ _SENT_SPLIT = re.compile(r"(?<=[。！？!?；;])\s*|(?<=[，,])\s*(?=[我你他
 _EMOJI = re.compile(
     "[\U0001F300-\U0001FAFF\U00002600-\U000027BF\U0001F000-\U0001F0FF\uFE0F\u200d]"
 )
+# 用户明确点头：这些短句前面的那句话，就算他自己的判断了
+_ADOPT_RE = re.compile(
+    r"(^\s*(嗯|对|是的|没错|就是|这就|这个|我认|认同|同意|认可|有道理|确实|按你说的|就这么|正是|好)"
+    r"|说得对|你说的对|我认同|我认可|正是这样|就这个|就按这个|这个说法对|这句对|这个我认)"
+)
 
 
 def _clean(text) -> str:
@@ -51,19 +56,55 @@ def user_lines(state) -> list:
     return out
 
 
+def adopted_lines(state, limit: int = 110) -> list:
+    """被用户明确点头认可过的看山判断：(用户轮次, 判断原话)。
+
+    只看短确认（「对」「就这个」「我认」），用户自己展开说的不算—那本来就在 user_lines 里。
+    """
+    out = []
+    turns = (state or {}).get("turns") or []
+    turn_no = 0
+    prev_asst = ""
+    for t in turns:
+        if not isinstance(t, dict):
+            continue
+        role = str(t.get("role") or "")
+        txt = _clean(t.get("text"))
+        if role == "assistant":
+            prev_asst = txt
+            continue
+        if role != "user":
+            continue
+        turn_no += 1
+        if not prev_asst or len(txt) > 16 or not _ADOPT_RE.search(txt):
+            continue
+        claim = _clip(prev_asst, limit)
+        if len(claim) >= 12:
+            out.append((turn_no, claim))
+    return out
+
+
 def _prompt(state, post_title: str, lines) -> str:
     topic_hint = ""
     core = _clean((state or {}).get("core_question"))
     if core:
         topic_hint = "这场对话围绕的问题：%s\n" % core
     joined = "\n".join("%d. %s" % (n, t) for n, t in lines)
+    adopt = adopted_lines(state)
+    adopt_block = ""
+    if adopt:
+        adopt_block = (
+            "\n用户明确点头认可过的判断（这些算他自己的观点，直接写成他的判断，"
+            "不要写「有人说过」「有分析认为」「看山提到」）：\n%s\n"
+            % "\n".join("%d. %s" % (n, t) for n, t in adopt)
+        )
     return (
-        "帖子标题：%s\n%s\n用户在这场对话里说过的原话（按轮次）：\n%s\n\n"
+        "帖子标题：%s\n%s\n用户在这场对话里说过的原话（按轮次）：\n%s\n%s\n"
         "请把上面这些属于用户的话，收成一篇 380–420 字、能独立阅读的短文。"
-        "只能重排和压缩这些原话里的判断与理由，不得新增任何论点、案例、数据。"
-        "如果用户原话确实少，写到 340 字左右也可以，宁可短一点，不要靠空话凑字数。"
+        "只能重排和压缩这些原话与用户认可过的判断，不得新增任何论点、案例、数据。"
+        "如果材料确实少，写到 340 字左右也可以，宁可短一点，不要靠空话凑字数。"
         "只输出 JSON。"
-        % (post_title or "（无标题）", topic_hint, joined)
+        % (post_title or "（无标题）", topic_hint, joined, adopt_block)
     )
 
 
@@ -153,7 +194,7 @@ def _clip(text, limit: int) -> str:
 def _fallback(lines, post_title: str, state=None):
     """兜底：按用户原话的语序拼，不生成任何新判断。"""
     topic = _topic(post_title) or _topic((state or {}).get("core_question")) or "这轮对话"
-    sents = _sentences(lines) or [(1, topic)]
+    sents = _sentences(lines) or _sentences(adopted_lines(state)) or [(1, topic)]
     core_n, core = max(sents, key=lambda kv: len(kv[1]))
     core = re.sub(r"^(%s)[，,]?" % "|".join(_BAN_HEAD), "", core).strip()
     title = _clip(core, 16) or topic
@@ -185,11 +226,13 @@ def blank(post_title: str = ""):
 
 
 def enough(state) -> bool:
-    """用户说够没有：至少 2 轮、且总发言 120 字以上。"""
+    """用户说够没有：至少 2 轮、且总发言 120 字以上；点头认可的也算一轮。"""
     lines = user_lines(state)
-    if len(lines) < 2:
+    adopt = adopted_lines(state)
+    if len(lines) + len(adopt) < 2:
         return False
-    return sum(len(t) for _, t in lines) >= 120
+    total = sum(len(t) for _, t in lines) + sum(len(t) for _, t in adopt)
+    return total >= 120
 
 
 def distill(state, post_title: str = "", post_id: int = 0):
