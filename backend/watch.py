@@ -420,6 +420,13 @@ def refresh(days=14, keep=6):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(payload, f, ensure_ascii=False, indent=1)
     os.replace(tmp, CACHE_PATH)
+    try:
+        import hot_match
+        warmed = hot_match.warm(payload["items"])
+        payload["match"] = warmed
+        log.info("hot match warmed: %s", warmed)
+    except Exception:
+        log.exception("hot match warm failed")
     return payload
 
 

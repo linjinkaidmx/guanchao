@@ -81,6 +81,7 @@ FILES = [
     ("static/pc/pc-opinion.js", "static/pc/pc-opinion.js"),
     ("hot_board.py", "hot_board.py"),
     ("watch.py", "watch.py"),
+    ("hot_match.py", "hot_match.py"),
     ("_watch_cache.json", "_watch_cache.json"),
 ]
 

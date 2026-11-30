@@ -33,6 +33,7 @@ import comment_push
 import debate_engine
 import skill_loader
 import db
+import hot_match
 import hot_board
 import opinion
 import post_talk
@@ -2015,6 +2016,11 @@ def _hot_title(hot, limit: int = 60) -> str:
     return title[:limit] + ("…" if len(title) > limit else "")
 
 
+def _hot_clash(hot) -> str:
+    """热榜条目自带的那句「能争什么」：让模型知道这条到底在争哪个点。"""
+    return " ".join(str(_hot_val(hot, "summary", "") or "").split())[:60]
+
+
 def _hot_period(hot) -> str:
     p = str(_hot_val(hot, "period", "live") or "live").lower()
     return p if p in _HOT_PERIOD_LABEL else "live"
@@ -2110,42 +2116,56 @@ def _hot_card_relevance(text: str, query: str) -> int:
     return sum(len(g) * 2 for g, _n in grams if g in (text or ""))
 
 
-def _hot_collect_cards(title: str, limit: int = 3) -> list[dict]:
-    """热榜帖子卡：站内库存优先，不够再用公开网页搜索，不调用用户 token。"""
-    cards, seen = [], set()
-    for row in db.search_story_posts(title, limit):
-        card = _hot_card_from_post(row)
-        if card and card["source_url"] not in seen:
-            seen.add(card["source_url"])
-            cards.append(card)
-        if len(cards) >= limit:
-            return cards[:limit]
+def _hot_collect_cards(title: str, limit: int = 3, clash: str = "") -> list[dict]:
+    """热榜帖子卡：先让模型在库里判是不是同一件事，判不上再走公开搜索。
+
+    不用关键词打分决定谁进来——那只能保证「词对上了」，保证不了「事对上了」。
+    """
+    try:
+        cards = hot_match.pick_cards(title, clash, limit=limit)
+    except Exception:
+        log.exception("hot match failed")
+        cards = []
+    if cards:
+        return cards[:limit]
 
     try:
-        rows = web_fallback.search_zhihu_web(title, limit=max(6, limit * 2))
+        rows = web_fallback.search_zhihu_web(title, limit=max(6, limit * 3))
     except Exception:
         log.exception("hot web search failed")
         rows = []
-    lines = ["知乎网页搜索结果（摘要不是全文）："]
+    cand = []
     for r in rows:
         t = str(r.get("title") or "").strip()
         u = str(r.get("url") or "").strip()
         if not t or "zhihu.com" not in u:
             continue
-        lines.append("- " + t)
-        if r.get("snippet"):
-            lines.append("  " + str(r["snippet"])[:180].replace("\n", " "))
-        lines.append("  " + u)
-    if len(lines) > 1:
-        for card in _search_result_to_story_cards("\n".join(lines)):
-            if len(title) >= 8 and _hot_card_relevance(card.get("title") or "", title) < 6:
-                continue
-            if card["source_url"] not in seen:
-                seen.add(card["source_url"])
-                cards.append(card)
-            if len(cards) >= limit:
-                break
-    return cards[:limit]
+        cand.append({
+            "label": "w%d" % len(cand),
+            "title": t,
+            "snippet": str(r.get("snippet") or "")[:180].replace("\n", " "),
+            "url": u,
+        })
+    if not cand:
+        return []
+
+    try:
+        picked = [lab for lab, _why in hot_match.choose(
+            title, clash, [(c["label"], c["title"], c["snippet"]) for c in cand])]
+    except Exception:
+        log.exception("hot web judge failed")
+        picked = []
+    if not picked:
+        return []
+
+    lines = ["知乎网页搜索结果（摘要不是全文）："]
+    for c in cand:
+        if c["label"] in picked:
+            lines.append("- " + c["title"])
+            if c["snippet"]:
+                lines.append("  " + c["snippet"])
+            lines.append("  " + c["url"])
+    return _search_result_to_story_cards("\n".join(lines))[:limit]
 
 
 def _hot_cards_context(cards: list[dict]) -> str:
@@ -2173,14 +2193,14 @@ def _hot_branch_prepare(hot, intent: str) -> tuple[str, list[dict], list[dict]]:
             [], [{"label": "了解背景", "status": "已查事实与来源", "saved": False}],
         )
     if intent == "compare":
-        cards = _hot_collect_cards(title, 3)
+        cards = _hot_collect_cards(title, 3, _hot_clash(hot))
         return (
             "【用户动机：看不同说法】\n找 2 到 3 种真正不同的立场，先说差异，再让用户选。"
             "不要只复述一种声音，也不要把摘要当全文。\n" + _hot_cards_context(cards),
             cards, [{"label": "找不同说法", "status": "找到 %d 篇" % len(cards), "saved": False}],
         )
     if intent == "browse":
-        cards = _hot_collect_cards(title, 1)
+        cards = _hot_collect_cards(title, 1, _hot_clash(hot))
         return (
             "【用户动机：先随便看看】\n轻松一点，一句话带过背景，最多给一篇帖子。"
             "不要追问，不要做长篇分析。\n" + _hot_cards_context(cards),

@@ -2751,17 +2751,43 @@ def save_hot_snapshot(items: list, snapshot_date: str = "", snapshot_at: int = 0
     return n
 
 
+_SEARCH_STOP_GRAMS = {
+    "为什", "什么", "么会", "么样", "怎么", "怎样", "如何", "为何",
+    "哪些", "哪个", "哪里", "可以", "能不", "不能", "这个", "那个",
+    "一个", "我们", "你们", "他们", "真的", "到底", "意味", "最后",
+    "之后", "之前", "现在", "这里", "那里", "是不", "不是", "有什",
+    "没什", "就是", "还是", "或者", "以及", "关于", "对于", "这种",
+    "那种", "一件", "事情", "问题", "为什么", "是什么", "有什么",
+}
+
+
+def _search_grams(query: str) -> list:
+    """只保留有区分度的 2/3/4 字片段；「为什么」这类高频词不参与打分。"""
+    q = re.sub(r"[\s？?!！。，,、；;：:\"'“”‘’（）()\[\]【】]+", "", query or "")
+    if not q:
+        return []
+    out = []
+    for n in (2, 3, 4):
+        for i in range(max(0, len(q) - n + 1)):
+            g = q[i:i + n]
+            if not g or g in _SEARCH_STOP_GRAMS:
+                continue
+            if all(c in "的了呢吗吧啊呀么什为如怎哪" for c in g):
+                continue
+            out.append((g, n))
+    return out
+
+
 def search_story_posts(query: str, limit: int = 5) -> list[dict]:
-    """在站内知乎库存里按关键词找帖子；不做向量，中文 2/3 字滑窗打分。"""
+    """在站内知乎库存里按关键词找帖子；不做向量，中文 2/3/4 字滑窗打分。
+
+    搜索前先剔除「为什么 / 如何 / 可以」这类高频虚词，避免一条只含「为什么」
+    的无关帖子靠常用词挤进结果。
+    """
     q = (query or "").strip()
     if not q:
         return []
-    grams = set()
-    for n in (2, 3):
-        for i in range(max(0, len(q) - n + 1)):
-            g = q[i:i + n]
-            if g and not all(c in "？?!！。，,. " for c in g):
-                grams.add(g)
+    grams = _search_grams(q)
     if not grams:
         return []
     with _lock:
@@ -2771,16 +2797,45 @@ def search_story_posts(query: str, limit: int = 5) -> list[dict]:
             " ORDER BY id DESC"
         ).fetchall()
     scored = []
+    min_score = 4 if len(q) > 8 else 2
     for r in rows:
         title = str(r["title"] or "")
         summary = str(r["summary"] or "")[:500]
-        score = sum(2 for g in grams if g in title) + sum(1 for g in grams if g in summary)
-        if score > 0:
-            d = dict(r)
-            d["score"] = score
-            scored.append(d)
+        matched = set()
+        score = 0
+        for g, n in grams:
+            if g in title:
+                matched.add(g)
+                score += n * 2
+            elif g in summary:
+                matched.add(g)
+                score += n
+        if score < min_score:
+            continue
+        has_long = any(len(g) >= 3 for g in matched)
+        if not has_long and len(matched) < 2:
+            continue
+        d = dict(r)
+        d["score"] = score
+        scored.append(d)
     scored.sort(key=lambda x: (-x["score"], -int(x["id"] or 0)))
     return scored[:max(1, min(int(limit or 5), 10))]
+
+
+def story_posts_for_match(limit: int = 240) -> list[dict]:
+    """给「模型判同一件事」用的候选池：不做任何关键词过滤。
+
+    关键词只该用来捞，不该用来判。这里只按时间倒序取最近的一批，
+    谁跟议题有关，交给模型读完再说。
+    """
+    with _lock:
+        rows = _conn_checked().execute(
+            "SELECT id, title, source_url, source_author, summary, domain"
+            " FROM story_posts WHERE (batch LIKE 'zhihu_stock%' OR source_kind = 'zhihu')"
+            " ORDER BY id DESC LIMIT ?",
+            (max(1, min(int(limit or 240), 600)),),
+        ).fetchall()
+    return [dict(r) for r in rows]
 
 
 def get_story_post(post_id: int) -> dict | None:
