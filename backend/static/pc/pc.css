@@ -425,3 +425,12 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
 
 
 
+
+/* 评论选题（思辨题）徽章 */
+.pc-hot-item.pc-hot-thought .r{
+  width:20px; height:20px; box-sizing:border-box; border-radius:5px;
+  background:#EAD9B8; border:1px solid #D8C298; color:#6F5320;
+  font-size:11px; font-weight:600; line-height:1;
+  display:flex; align-items:center; justify-content:center;
+}
+.pc-hot-item.pc-hot-thought .main{padding-top:0;}

@@ -71,27 +71,29 @@
     fetch(API + '/api/hot?period=live&limit=12' + (force ? '&force=1' : ''), { cache: 'no-store' })
       .then(function (r) { return r.json() }).then(function (d) {
         var items = (d && d.items) || []
+        var thought = (d && d.thought) || []
+        var all = thought.concat(items)
         var ov = (d && d.overview) || {}
         if (subEl) subEl.textContent = '更新于 ' + (d && d.fetched_at ? d.fetched_at : '刚刚') + (ov.text ? ' · ' + shortText(ov.text, 34) : '')
         hotEl.innerHTML = ''
         if (countEl) countEl.textContent = items.length ? items.length + ' 条' : ''
-        if (!items.length) { hotEl.innerHTML = '<div class="pc-skeleton">暂时没取到热榜</div>'; return }
+        if (!all.length) { hotEl.innerHTML = '<div class="pc-skeleton">暂时没取到热榜</div>'; return }
         var current = currentTitle()
-        items.slice(0, 12).forEach(function (it, index) {
+        all.slice(0, 12).forEach(function (it, index) {
           var b = document.createElement('button')
-          b.type = 'button'; b.className = 'pc-hot-item'; b.title = it.title || ''
+          b.type = 'button'; b.className = 'pc-hot-item' + (it.thought ? ' pc-hot-thought' : ''); b.title = it.title || ''
           if (current && it.title === current) b.classList.add('is-current')
           var rank = Number(it.rank || index + 1)
           b.innerHTML =
             '<span class="r ' + (rank <= 3 ? 'top' : '') + '">' +
-              (rank < 10 ? '0' + rank : String(rank)) +
+              (it.badge ? esc(it.badge) : (rank < 10 ? '0' + rank : String(rank))) +
             '</span>' +
             '<span class="main">' +
               '<span class="ttl">' + esc(it.title || '') + '</span>' +
               (it.summary ? '<span class="sum">' + esc(it.summary) + '</span>' : '') +
               '<span class="meta">' +
                 (it.heat_text ? '<span class="heat">' + esc(it.heat_text) + '</span>' : '') +
-                '<em>点开让看山陪你聊</em>' +
+                '<em>' + esc(it.meta || '点开让看山陪你聊') + '</em>' +
               '</span>' +
             '</span>' +
             '<span class="a">›</span>'
@@ -284,6 +286,7 @@
         lastDay = day
       }
       var live = String(it.session_id || '') === sid
+      var isDebate = String(it.source_label || '') === '辩论' || String(it.session_id || '').indexOf('debate:') === 0
       var repeat = Number(it.repeat_count || 1)
       var meta = []
       if (it.pending) meta.push('<span class="pc-thought-live">正在整理</span>')
@@ -292,8 +295,9 @@
       if (it.source_label && it.source_label !== '对话') meta.push('<span class="pc-thought-source">' + esc(it.source_label) + '</span>')
       if (live) meta.push('<span class="pc-thought-live">正在聊</span>')
       html +=
-        '<button type="button" class="pc-thought-item' + (live ? ' is-active' : '') + '"' +
-          ' data-sid="' + esc(it.session_id || '') + '" role="listitem">' +
+        '<button type="button" class="pc-thought-item' + (live ? ' is-active' : '') + (isDebate ? ' is-debate' : '') + '"' +
+          ' data-sid="' + (isDebate ? '' : esc(it.session_id || '')) + '"' +
+          (isDebate ? ' data-debate="1"' : '') + ' role="listitem">' +
           '<span class="pc-thought-title">' + esc(it.title || '待整理') +
             (repeat > 1 ? '<span class="pc-thought-repeat">第 ' + repeat + ' 次</span>' : '') +
           '</span>' +
@@ -308,6 +312,7 @@
     if (thoughtStatusEl) thoughtStatusEl.textContent = pending ? '还有 ' + pending + ' 条在整理' : '按最近整理排序'
     Array.prototype.forEach.call(thoughtListEl.querySelectorAll('.pc-thought-item'), function (b) {
       b.addEventListener('click', function () {
+        if (b.getAttribute('data-debate')) return
         var target = b.getAttribute('data-sid') || ''
         if (!target) return
         if (window.TZChat && window.TZChat.openSession) {
