@@ -31,6 +31,7 @@ import comment_coach
 import comment_debate
 import comment_push
 import debate_engine
+import sandbox_engine
 import skill_loader
 import db
 import hot_match
@@ -70,6 +71,9 @@ from schemas import (
     CompanionSessionRenameRequest,
     ThoughtArchiveRequest,
     ThoughtTrajectoryRequest,
+    SandboxSetupRequest,
+    SandboxStepRequest,
+    SandboxSaveRequest,
     CompanionSessionDeleteRequest,
     LoginRequest,
     ProfileSaveRequest,
@@ -593,6 +597,7 @@ def health():
             },
         },
         "debate_cache": debate_engine.prewarm_status(),
+        "sandbox_cache": sandbox_engine.cache_stats(),
     }
 
 
@@ -2475,6 +2480,64 @@ def debate_save(payload: dict):
         turn_count=3, material_count=0, msg_count=6, confidence=0.7,
     )
     return {"ok": True, "session_id": sid, "motion": motion}
+
+
+@app.post("/api/sandbox/setup")
+def sandbox_setup_api(req: SandboxSetupRequest):
+    """「入局 · 热榜当事人沙盘」开局：生成围观立场、对立双身份与第 1 回合（热榜前 5 秒开）。"""
+    title = (req.title or "").strip()[:80]
+    summary = (req.summary or "").strip()[:400]
+    if not title:
+        try:
+            board = hot_board.get_board("live", 5).get("board") or []
+            if board:
+                title = str(board[0].get("title") or "").strip()[:80]
+                summary = summary or str(board[0].get("summary") or "").strip()[:400]
+        except Exception:
+            pass
+    if not title:
+        title = "热点争议背后，眼前代价与长期规则该如何权衡"
+    data = sandbox_engine.setup_sandbox(title=title, summary=summary, url=req.url or "", force=bool(req.force))
+    return {"ok": True, **data}
+
+
+@app.post("/api/sandbox/step")
+def sandbox_step_api(req: SandboxStepRequest):
+    """「入局」推演下一步：第 1/2 轮返回下回合突发局势，第 3 轮合并返回终局「入局签」。"""
+    choice = (req.choice_text or "").strip()[:80]
+    if not choice:
+        return {"ok": False, "error": "先选一个动作或写一句你的办法"}
+    state = req.state if isinstance(req.state, dict) else {}
+    res = sandbox_engine.step_sandbox(state=state, choice_text=choice, is_custom=bool(req.is_custom))
+    return {"ok": True, **res}
+
+
+@app.post("/api/sandbox/save")
+def sandbox_save_api(req: SandboxSaveRequest):
+    """把完成的「入局签」记入思考档案，触发五维雷达与最近思辨脉络实时更新。"""
+    profile = auth.parse_token(req.token) if req.token else None
+    if not profile:
+        return {"ok": False, "error": GUEST_LINE}
+    title = " ".join(str(req.title or "一场入局推演").split())[:26]
+    role_name = " ".join(str(req.role_name or "").split())[:14]
+    seal = " ".join(str(req.seal or "").split())[:10]
+    question = " ".join(str(req.question or "换你坐进当事人的位置，哪条边界最先松动？").split())[:60]
+    sid = "sandbox:" + uuid.uuid4().hex[:10]
+    topic_key = _thought_guess_topic(title) or title[:12]
+    src_title = (f"{title}（{role_name}·{seal}）" if role_name and seal else title)[:50]
+    db.save_thought_record(
+        profile["nickname"], "default", sid,
+        topic_key=topic_key,
+        title=title[:14],
+        question=question,
+        source_title=src_title,
+        source_label="入局沙盘",
+        turn_count=3,
+        material_count=1,
+        msg_count=6,
+        confidence=0.92,
+    )
+    return {"ok": True, "session_id": sid}
 
 
 @app.post("/api/roundtable/script")
@@ -4531,17 +4594,18 @@ def _thought_items(uid: str, cid: str, sessions: list, records: list, limit: int
                 for f in ("session_id", "question", "updated_at", "title", "source_title", "source_label", "pending"):
                     cur[f] = item.get(f)
                 cur["topic_key"] = key
-    # 辩论收束记录不是 companion session，单独从 thought_records 里补进来
+    # 辩论收束记录与入局沙盘记录不是 companion session，单独从 thought_records 里补进来
     for rec in records:
         sid = str(rec.get("session_id") or "")
-        if not sid.startswith("debate:") or sid in sess_map:
+        if (not sid.startswith("debate:") and not sid.startswith("sandbox:")) or sid in sess_map:
             continue
         item = dict(rec)
         item["pending"] = False
-        item["title"] = _thought_clean_title(item.get("title")) or "一场辩论"
+        is_sb = sid.startswith("sandbox:")
+        item["title"] = _thought_clean_title(item.get("title")) or ("一场入局" if is_sb else "一场辩论")
         item["repeat_count"] = 1
         item["session_ids"] = [sid]
-        key = "debate:" + sid
+        key = ("sandbox:" if is_sb else "debate:") + sid
         if key not in groups:
             groups[key] = item
     items = list(groups.values())
@@ -4807,13 +4871,18 @@ def companion_trajectory(req: ThoughtTrajectoryRequest):
     for it in items[:4]:
         sid = str(it.get("session_id") or "")
         slabel = str(it.get("source_label") or "")
-        kind = "辩论" if (sid.startswith("debate:") or "辩论" in slabel) else "对话"
+        if sid.startswith("sandbox:") or "入局" in slabel:
+            kind = "入局"
+        elif sid.startswith("debate:") or "辩论" in slabel:
+            kind = "辩论"
+        else:
+            kind = "对话"
         q = str(it.get("question") or "").strip()
         if q == _TRAJECTORY_PLACEHOLDER_Q:
             q = ""
         raw_t = str(it.get("title") or "未命名议题").strip()
         src_t = str(it.get("source_title") or "").strip()
-        if kind == "辩论" and src_t and len(src_t) > len(raw_t) and src_t.startswith(raw_t):
+        if kind in ("辩论", "入局") and src_t and len(src_t) > len(raw_t) and src_t.startswith(raw_t):
             disp_t = src_t[:26]
         else:
             disp_t = raw_t[:26]
@@ -5214,6 +5283,11 @@ try:
         top_n=5,
         initial_delay=6,
         interval_sec=1800,
+    )
+    sandbox_engine.start_prewarm_scheduler(
+        lambda: (hot_board.get_board("live", 12).get("board") or []),
+        top_n=5,
+        initial_delay=14,
     )
 except Exception:
     log.exception("debate prewarm scheduler start failed")

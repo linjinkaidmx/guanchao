@@ -204,8 +204,12 @@ def build_cocoon_profile(sections=None, conversation=None, onboarding=None, thou
         tsrc = str(th.get("source_title") or "").strip()
         tq = str(th.get("question") or "").strip()
         turns = max(0, int(th.get("turn_count") or 0))
+        is_sandbox = sid.startswith("sandbox:") or ("入局" in slabel)
         is_debate = sid.startswith("debate:") or ("辩论" in slabel)
-        if is_debate:
+        if is_sandbox:
+            debate_count += 1
+            thought_channels.add("sandbox")
+        elif is_debate:
             debate_count += 1
             thought_channels.add("debate")
         elif "帖" in slabel:

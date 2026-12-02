@@ -716,6 +716,7 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
 <link rel="stylesheet" href="pc-panels.css?v=20261201gc1">
 <link rel="stylesheet" href="pc-study.css?v=20261202gc2">
 <link rel="stylesheet" href="pc-opinion.css?v=20261201gc2">
+<link rel="stylesheet" href="sandbox-stage.css?v=20261202sb1">
 </head>
 <body class="pc-mode">
   <div class="pc-app">
@@ -731,6 +732,10 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
     <button type="button" data-pane="opinion">观点</button>
   </nav>
   <div class="pc-top-actions" aria-label="书房快捷工具">
+    <button type="button" class="pc-top-pill pc-top-sandbox" id="pcTopSandbox" title="挑一条今日热榜，跳进当事人位置走三步" style="border-color:rgba(47,86,75,.28);background:rgba(47,86,75,.10);color:#254A3F;font-weight:650;">
+      <span style="width:7px;height:7px;border-radius:999px;background:#2F564B;display:inline-block;"></span>
+      <span>入局 · 热榜沙盘</span>
+    </button>
     <button type="button" class="pc-top-pill" id="pcTopSearch" title="搜索对话记录 (Ctrl+K)">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><line x1="20" y1="20" x2="15.8" y2="15.8"></line></svg>
       <span>搜索记录</span>
@@ -1126,7 +1131,21 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
   <script src="pc-profile.js?v=20261202radar2"></script>
   <script src="chat.js?v=20261202gc2"></script>
   <script src="debate-stage.js?v=20261202gc1"></script>
+  <script src="sandbox-stage.js?v=20261202sb1"></script>
 <script src="pc-opinion.js?v=20261201gc2"></script>
+<script>
+(function(){
+  var sbBtn = document.getElementById('pcTopSandbox');
+  if (sbBtn) {
+    sbBtn.addEventListener('click', function () {
+      if (!window.TZSandbox || !window.TZSandbox.open) return;
+      var hot = '';
+      try { hot = decodeURIComponent(new URLSearchParams(location.search).get('hot_title') || '').trim(); } catch (e) {}
+      window.TZSandbox.open({ title: hot });
+    });
+  }
+})();
+</script>
 
 <script>
 (function(){

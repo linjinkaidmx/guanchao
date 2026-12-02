@@ -584,13 +584,18 @@
         loadTrajectory(token, true)
       })
     }
-    Array.prototype.forEach.call(card.querySelectorAll('.me-traj-item[data-sid], .me-traj-item[data-debate]'), function (el) {
+    Array.prototype.forEach.call(card.querySelectorAll('.me-traj-item[data-sid], .me-traj-item[data-debate], .me-traj-item[data-sandbox]'), function (el) {
       el.addEventListener('click', function () {
         var pw = parentWin()
         var sid = el.getAttribute('data-sid') || ''
         var deb = el.getAttribute('data-debate') || ''
+        var sb = el.getAttribute('data-sandbox') || ''
         if (pw) {
           closeParentDrawer()
+          if (sb && pw.TZSandbox && pw.TZSandbox.open) {
+            pw.TZSandbox.open({ title: sb })
+            return
+          }
           if (deb && pw.TZDebate && pw.TZDebate.start) {
             pw.TZDebate.start({ title: deb })
             return
@@ -662,11 +667,14 @@
         for (var j = 0; j < tl.length; j++) {
           var row = tl[j] || {}
           var sid = String(row.session_id || '')
+          var isSb = row.kind === '入局' || sid.indexOf('sandbox:') === 0
           var isDeb = row.kind === '辩论' || sid.indexOf('debate:') === 0
-          var attr = isDeb
-            ? ' data-debate="' + esc(row.title || '') + '" role="button" tabindex="0"'
-            : (sid ? ' data-sid="' + esc(sid) + '" role="button" tabindex="0"' : '')
-          var clickable = (isDeb || sid) ? ' is-link' : ''
+          var attr = isSb
+            ? ' data-sandbox="' + esc(row.title || '') + '" role="button" tabindex="0"'
+            : (isDeb
+              ? ' data-debate="' + esc(row.title || '') + '" role="button" tabindex="0"'
+              : (sid ? ' data-sid="' + esc(sid) + '" role="button" tabindex="0"' : ''))
+          var clickable = (isSb || isDeb || sid) ? ' is-link' : ''
           html += '<div class="me-traj-item' + clickable + '"' + attr + '>' +
             '<span class="me-traj-dot' + (isDeb ? ' is-debate' : '') + '" aria-hidden="true"></span>' +
             '<div class="me-traj-item-body">' +

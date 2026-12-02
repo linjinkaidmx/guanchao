@@ -229,6 +229,7 @@
 
   // ---------- 顶部快捷胶囊条 ----------
   var qHot = $('mQuickHot');
+  var qSandbox = $('mQuickSandbox');
   var qDebate = $('mQuickDebate');
   var qOp = $('mQuickOpinion');
   var qOpDots = $('mQuickOpDots');
@@ -236,6 +237,21 @@
 
   if (qHot) qHot.addEventListener('click', function () {
     if (window.TZHotScroll && window.TZHotScroll.open) window.TZHotScroll.open();
+  });
+
+  if (qSandbox) qSandbox.addEventListener('click', function () {
+    if (!window.TZSandbox || !window.TZSandbox.open) return;
+    var hotTitle = '';
+    try { hotTitle = decodeURIComponent(new URLSearchParams(location.search).get('hot_title') || '').trim(); } catch (e) {}
+    if (!hotTitle) hotTitle = _activeHotTitle;
+    var pool = (window.TZHotScroll && window.TZHotScroll.getPool) ? window.TZHotScroll.getPool() : [];
+    var targetTitle = hotTitle || (pool[0] && pool[0].title) || '';
+    var matched = pool.find(function (x) { return x && x.title === targetTitle; }) || pool[0] || null;
+    window.TZSandbox.open({
+      title: String(targetTitle || '').replace(/…+$/, '').trim(),
+      summary: matched ? (matched.summary || '') : '',
+      url: matched ? (matched.url || '') : ''
+    });
   });
 
   var _activeHotTitle = '';
@@ -930,7 +946,7 @@
         }).join('') +
       '</div>' +
       '<div class="m-wl-actions">' +
-        '<button type="button" class="m-wl-act" id="mWlHot">打开今日热榜</button>' +
+        '<button type="button" class="m-wl-act" id="mWlSandbox">挑一条热榜入局试玩</button>' +
         '<button type="button" class="m-wl-act" id="mWlDebate">让温言与执尺辩一场</button>' +
       '</div>';
     box.appendChild(card);
@@ -940,8 +956,8 @@
         sendPromptText(chip.getAttribute('data-prompt') || '');
         return;
       }
-      if (e.target.closest('#mWlHot')) {
-        if (window.TZHotScroll && window.TZHotScroll.open) window.TZHotScroll.open();
+      if (e.target.closest('#mWlSandbox')) {
+        if (qSandbox) qSandbox.click();
         return;
       }
       if (e.target.closest('#mWlDebate')) {

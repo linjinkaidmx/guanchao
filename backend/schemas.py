@@ -307,6 +307,33 @@ class ThoughtTrajectoryRequest(BaseModel):
     refresh: bool = False
 
 
+class SandboxSetupRequest(BaseModel):
+    """入局沙盘：根据热榜或议题生成围观立场 + 2 个对立当事人身份 + 首回合情景。"""
+    token: str = ""
+    title: str = ""
+    summary: str = ""
+    url: str = ""
+    force: bool = False
+
+
+class SandboxStepRequest(BaseModel):
+    """入局沙盘：提交本回合选择或自由输入，推进下一回合或终局入局签。"""
+    token: str = ""
+    state: dict = {}
+    choice_text: str = ""
+    is_custom: bool = False
+
+
+class SandboxSaveRequest(BaseModel):
+    """入局沙盘：将终局入局签收进思考档案，联动五维画像与思辨脉络。"""
+    token: str = ""
+    title: str = ""
+    role_name: str = ""
+    seal: str = ""
+    question: str = ""
+    summary: str = ""
+
+
 class CompanionSessionRenameRequest(BaseModel):
     """p20：重命名聊天记录（≤18 字）。"""
     token: str = ""

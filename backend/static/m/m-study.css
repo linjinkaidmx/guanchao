@@ -65,11 +65,11 @@ body{
 
 /* ---------- 底部拇指区轻书签栏（方案 B） ---------- */
 .m-quickbar{
-  display:flex;align-items:center;gap:6px;
+  display:flex;align-items:center;gap:5px;
   padding:0 2px 8px;margin:0;
 }
 .m-qchip{
-  height:30px;padding:0 11px;border-radius:999px;
+  height:30px;padding:0 10px;border-radius:999px;
   border:1px solid rgba(93,72,46,.12);
   background:rgba(255,253,248,.78);color:#5A4C3E;
   font-family:inherit;font-size:12px;font-weight:600;letter-spacing:.01em;
@@ -81,6 +81,13 @@ body{
 .m-qchip:active{transform:scale(.96);background:rgba(255,253,248,.96);}
 .m-qico{width:13.5px;height:13.5px;flex:0 0 auto;}
 .m-qchip.hot .m-qico{color:#B85D43;}
+.m-qchip.sandbox{
+  border-color:rgba(47,86,75,.25);
+  background:rgba(47,86,75,.09);
+  color:#254A3F;
+  font-weight:650;
+}
+.m-qchip.sandbox .m-qico{color:#2F564B;}
 .m-qchip.debate{
   border-color:rgba(184,93,67,.20);
   background:rgba(252,244,236,.88);

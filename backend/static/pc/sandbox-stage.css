@@ -1,0 +1,346 @@
+/* 观潮 · 「入局」热榜当事人沙盘剧场（PC 居中浮层 + 手机全屏暖纸卡片统一适配） */
+.sb-overlay{
+  position:fixed;inset:0;z-index:96;
+  display:flex;align-items:center;justify-content:center;
+  padding:20px 16px;
+  background:rgba(34,26,18,.42);
+  -webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px);
+  opacity:0;pointer-events:none;
+  transition:opacity .22s ease;
+  font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
+}
+.sb-overlay.open{opacity:1;pointer-events:auto;}
+
+.sb-card{
+  position:relative;width:100%;max-width:610px;max-height:min(88vh,780px);
+  display:flex;flex-direction:column;overflow:hidden;
+  background:radial-gradient(90% 42% at 50% 0%,rgba(255,253,247,.96),transparent 72%),#FAF5EB;
+  border:1px solid #DFD3BF;border-radius:20px;
+  box-shadow:0 24px 64px rgba(34,24,14,.28),inset 0 1px 0 rgba(255,255,255,.85);
+  color:#2B231B;
+  transform:translateY(14px) scale(.985);
+  transition:transform .26s cubic-bezier(.16,.86,.26,1);
+}
+.sb-overlay.open .sb-card{transform:translateY(0) scale(1);}
+
+.sb-head{
+  flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:15px 18px 12px;border-bottom:1px solid rgba(133,104,68,.16);
+  background:rgba(255,253,248,.78);
+}
+.sb-head-left{display:flex;align-items:center;gap:9px;min-width:0;}
+.sb-badge{
+  display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;
+  background:rgba(47,86,75,.11);color:#2F564B;border:1px solid rgba(47,86,75,.22);
+  font-size:11.5px;font-weight:700;letter-spacing:.08em;white-space:nowrap;
+}
+.sb-head-sub{
+  font-size:12px;color:#7B6D5C;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.sb-close{
+  width:32px;height:32px;border-radius:999px;border:1px solid #DDD1BD;
+  background:#FFFDF8;color:#5D5042;font-size:18px;line-height:1;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;
+  transition:background .14s ease,color .14s ease;
+}
+.sb-close:hover{background:#F3E9D8;color:#2B231B;}
+
+.sb-body{
+  flex:1 1 auto;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:18px 20px 22px;
+}
+
+.sb-topic{
+  font-family:"Songti SC","Noto Serif SC","STSong",Georgia,serif;
+  font-size:19px;font-weight:700;line-height:1.45;color:#241C14;margin:0;
+}
+.sb-hook{
+  margin:7px 0 0;font-size:13px;line-height:1.68;color:#5E5143;
+}
+
+/* 换题胶囊栏 */
+.sb-hot-strip{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:12px;
+}
+.sb-hot-label{font-size:11px;color:#8A7C6A;flex:0 0 auto;}
+.sb-hot-chip{
+  max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  border:1px solid #E1D5C2;background:#FFFDF8;color:#52463A;
+  border-radius:999px;padding:4px 10px;font-size:11.5px;font-family:inherit;cursor:pointer;
+  transition:border-color .14s ease,background .14s ease,color .14s ease;
+}
+.sb-hot-chip:hover,.sb-hot-chip.active{
+  border-color:#2F564B;background:rgba(47,86,75,.09);color:#2F564B;font-weight:600;
+}
+
+/* 开局两步选择 */
+.sb-sec{margin-top:16px;}
+.sb-sec-k{
+  display:flex;align-items:center;gap:6px;
+  font-size:12px;font-weight:700;color:#473B2F;margin-bottom:9px;letter-spacing:.02em;
+}
+.sb-sec-num{
+  width:18px;height:18px;border-radius:999px;background:#2F564B;color:#FBF7EE;
+  font-size:11px;display:inline-flex;align-items:center;justify-content:center;font-weight:700;
+}
+.sb-grid-2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+
+.sb-stance-btn,.sb-role-btn{
+  text-align:left;padding:12px 13px;border-radius:14px;
+  border:1.5px solid #E2D6C3;background:#FFFDF8;cursor:pointer;
+  font-family:inherit;color:#2B231B;
+  transition:border-color .16s ease,background .16s ease,transform .14s ease,box-shadow .16s ease;
+}
+.sb-stance-btn:hover,.sb-role-btn:hover{
+  border-color:rgba(47,86,75,.52);background:#F9F3E7;transform:translateY(-1px);
+}
+.sb-stance-btn.selected{
+  border-color:#2F564B;background:rgba(47,86,75,.09);
+  box-shadow:0 4px 14px rgba(47,86,75,.11);
+}
+.sb-stance-btn b,.sb-role-btn b{
+  display:block;font-size:14px;font-weight:700;line-height:1.4;color:#241C14;
+}
+.sb-stance-btn span,.sb-role-btn span{
+  display:block;margin-top:4px;font-size:12px;line-height:1.55;color:#6E6050;
+}
+.sb-role-btn{
+  position:relative;border-color:#DCCEB7;
+  background:linear-gradient(180deg,#FFFDF9,#F8F1E3);
+}
+.sb-role-cta{
+  display:inline-flex;align-items:center;gap:4px;margin-top:9px;
+  font-size:11.5px;font-weight:700;color:#2F564B;
+}
+.sb-role-btn.need-stance{opacity:.76;}
+.sb-sec-hint{margin-top:7px;font-size:11.5px;color:#8B7C69;}
+
+/* 顶部身份与三项现实筹码 */
+.sb-play-top{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin-bottom:11px;
+}
+.sb-role-pill{
+  font-size:12px;font-weight:700;color:#2F564B;
+  background:rgba(47,86,75,.10);border:1px solid rgba(47,86,75,.2);
+  border-radius:999px;padding:3.5px 11px;
+}
+.sb-round-pill{
+  font-size:12px;font-weight:650;color:#7C6E5D;letter-spacing:.04em;
+}
+
+.sb-meters{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:13px;}
+.sb-meter{
+  position:relative;padding:9px 10px;border-radius:12px;
+  background:#FFFDF8;border:1px solid #E4D8C5;
+}
+.sb-meter-top{display:flex;align-items:baseline;justify-content:space-between;gap:4px;}
+.sb-meter-lbl{font-size:11.5px;font-weight:650;color:#5E5143;}
+.sb-meter-val{
+  font-family:"Songti SC","Noto Serif SC",Georgia,serif;
+  font-size:16px;font-weight:700;color:#241C14;
+}
+.sb-meter-delta{
+  font-size:11px;font-weight:700;margin-left:3px;
+}
+.sb-meter-delta.up{color:#2F564B;}
+.sb-meter-delta.down{color:#B84A39;}
+.sb-meter-bar{
+  height:5px;border-radius:999px;background:#EFE5D4;overflow:hidden;margin-top:6px;
+}
+.sb-meter-fill{
+  height:100%;border-radius:999px;background:#2F564B;
+  transition:width .42s cubic-bezier(.16,.86,.26,1),background .25s ease;
+}
+.sb-meter-fill.low{background:#B84A39;}
+.sb-meter-fill.mid{background:#C48A3A;}
+
+/* 上一回合连锁后果条 */
+.sb-conseq{
+  margin-bottom:12px;padding:10px 13px;border-radius:12px;
+  background:rgba(196,138,58,.11);border-left:3px solid #C48A3A;
+  font-size:12.5px;line-height:1.68;color:#4C3B28;
+}
+.sb-conseq b{
+  display:block;font-size:11px;letter-spacing:.05em;color:#9B6520;margin-bottom:3px;
+}
+
+/* 情景主卡 */
+.sb-scene{
+  padding:15px 16px;border-radius:15px;
+  background:#FFFDF8;border:1px solid #E2D6C3;
+  box-shadow:0 6px 18px rgba(72,52,28,.05);
+}
+.sb-scene-text{
+  font-family:"Songti SC","Noto Serif SC","STSong",Georgia,serif;
+  font-size:15.5px;line-height:1.78;color:#231B13;margin:0;
+}
+
+/* 温言 & 执尺双耳语 */
+.sb-whispers{
+  display:flex;flex-direction:column;gap:7px;
+  margin-top:12px;padding-top:11px;border-top:1px dashed #E2D6C3;
+}
+.sb-whisper{
+  display:flex;align-items:flex-start;gap:8px;font-size:12.5px;line-height:1.6;color:#54473A;
+}
+.sb-w-tag{
+  flex:0 0 auto;font-size:11px;font-weight:700;padding:1.5px 7px;border-radius:999px;margin-top:1px;
+}
+.sb-w-tag.wy{background:rgba(184,93,67,.12);color:#A84B34;}
+.sb-w-tag.zc{background:rgba(47,86,75,.11);color:#2F564B;}
+
+/* 选项列表 */
+.sb-choices{display:flex;flex-direction:column;gap:8px;margin-top:14px;}
+.sb-choice-btn{
+  display:flex;align-items:center;gap:10px;width:100%;text-align:left;
+  padding:12px 14px;border-radius:13px;
+  border:1.5px solid #DED1BC;background:#FFFDF8;color:#241C14;
+  font-family:inherit;font-size:13.5px;font-weight:600;line-height:1.5;cursor:pointer;
+  transition:border-color .15s ease,background .15s ease,transform .12s ease;
+}
+.sb-choice-btn:hover:not(:disabled){
+  border-color:#2F564B;background:#F4ECE0;transform:translateY(-1px);
+}
+.sb-choice-btn:disabled{opacity:.55;cursor:default;}
+.sb-choice-idx{
+  width:22px;height:22px;border-radius:999px;flex:0 0 auto;
+  background:#F2E8D8;color:#5F503F;font-size:11.5px;font-weight:700;
+  display:inline-flex;align-items:center;justify-content:center;
+}
+.sb-choice-btn:hover:not(:disabled) .sb-choice-idx{background:#2F564B;color:#FBF7EE;}
+
+/* 自由输入骚操作 */
+.sb-custom-wrap{
+  margin-top:12px;padding-top:11px;border-top:1px solid rgba(133,104,68,.13);
+}
+.sb-custom-lbl{font-size:11.5px;color:#7C6E5D;margin-bottom:7px;}
+.sb-custom-row{display:flex;gap:8px;align-items:center;}
+.sb-custom-inp{
+  flex:1 1 auto;min-width:0;height:38px;padding:0 12px;border-radius:11px;
+  border:1px solid #DCD0BC;background:#FFFDF8;color:#241C14;
+  font-family:inherit;font-size:13px;outline:none;
+  transition:border-color .15s ease;
+}
+.sb-custom-inp:focus{border-color:#2F564B;}
+.sb-custom-send{
+  flex:0 0 auto;height:38px;padding:0 16px;border-radius:11px;border:0;
+  background:#2F564B;color:#FBF7EE;font-family:inherit;font-size:13px;font-weight:650;cursor:pointer;
+  transition:background .14s ease,opacity .14s ease;
+}
+.sb-custom-send:hover:not(:disabled){background:#25463D;}
+.sb-custom-send:disabled{opacity:.48;cursor:default;}
+
+/* 推演过渡态 */
+.sb-loading-box{
+  padding:28px 16px;text-align:center;color:#6E6050;
+}
+.sb-spinner{
+  width:28px;height:28px;border-radius:999px;margin:0 auto 12px;
+  border:2.5px solid rgba(47,86,75,.18);border-top-color:#2F564B;
+  animation:sbSpin .8s linear infinite;
+}
+@keyframes sbSpin{to{transform:rotate(360deg);}}
+.sb-loading-title{
+  font-family:"Songti SC","Noto Serif SC",Georgia,serif;
+  font-size:15.5px;font-weight:700;color:#2B231B;
+}
+.sb-loading-sub{font-size:12px;color:#857766;margin-top:6px;line-height:1.6;}
+
+/* 终局翻牌：观潮 · 入局签 */
+.sb-verdict-card{
+  position:relative;padding:18px 18px 16px;border-radius:16px;
+  background:linear-gradient(180deg,#FFFDF9,#F6EEDF);
+  border:1.5px solid #D7C7AE;
+  box-shadow:0 10px 26px rgba(68,49,26,.08);
+}
+.sb-verdict-top{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;
+}
+.sb-verdict-kicker{font-size:11px;letter-spacing:.12em;color:#887966;font-weight:700;}
+.sb-verdict-topic{
+  font-family:"Songti SC","Noto Serif SC",Georgia,serif;
+  font-size:15px;font-weight:700;color:#241C14;margin-top:3px;line-height:1.45;
+}
+.sb-seal{
+  flex:0 0 auto;padding:5px 10px;border-radius:8px;
+  border:2px solid #B24735;color:#B24735;background:rgba(178,71,53,.06);
+  font-family:"Songti SC","Noto Serif SC",Georgia,serif;
+  font-size:13px;font-weight:800;letter-spacing:.08em;
+  transform:rotate(-3deg);white-space:nowrap;
+}
+
+.sb-contrast{
+  display:grid;grid-template-columns:1fr;gap:8px;
+  padding:11px 13px;border-radius:12px;
+  background:rgba(255,253,248,.88);border:1px solid #E5D9C6;
+  margin-bottom:12px;
+}
+.sb-contrast-row{display:flex;align-items:baseline;gap:8px;font-size:12.5px;line-height:1.6;}
+.sb-contrast-k{
+  flex:0 0 auto;font-size:11px;font-weight:700;padding:1px 7px;border-radius:6px;
+}
+.sb-contrast-k.before{background:#EFE5D4;color:#6E5D49;}
+.sb-contrast-k.after{background:rgba(47,86,75,.12);color:#2F564B;}
+.sb-contrast-v{color:#2B231B;font-weight:600;}
+.sb-contrast-v.emph{
+  font-family:"Songti SC","Noto Serif SC",Georgia,serif;font-size:14px;font-weight:700;color:#221A12;
+}
+
+.sb-verdict-note{
+  margin:0 0 11px;font-size:13px;line-height:1.78;color:#473B2F;
+}
+.sb-steps-mini{
+  padding:9px 11px;border-radius:10px;background:rgba(242,233,218,.55);
+  font-size:11.5px;line-height:1.65;color:#685A4A;margin-bottom:11px;
+}
+.sb-steps-mini div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.sb-verdict-q{
+  padding-top:10px;border-top:1px dashed #D9CBB5;
+  font-size:12.5px;line-height:1.6;color:#4E4133;
+}
+.sb-verdict-q b{color:#A84B34;font-size:11.5px;margin-right:6px;}
+
+.sb-actions{
+  display:flex;flex-direction:column;gap:8px;margin-top:14px;
+}
+.sb-act-main{
+  width:100%;height:42px;border-radius:12px;border:0;
+  background:#2F564B;color:#FBF7EE;font-family:inherit;font-size:13.5px;font-weight:700;
+  cursor:pointer;box-shadow:0 6px 16px rgba(47,86,75,.2);
+  transition:background .14s ease,transform .12s ease;
+}
+.sb-act-main:hover{background:#25473D;transform:translateY(-1px);}
+.sb-act-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.sb-act-sub{
+  height:36px;border-radius:10px;border:1px solid #DACCB6;
+  background:#FFFDF8;color:#3D3227;font-family:inherit;font-size:12.5px;font-weight:650;
+  cursor:pointer;transition:background .14s ease,border-color .14s ease;
+}
+.sb-act-sub:hover:not(:disabled){background:#F4ECE0;border-color:#BFA988;}
+.sb-act-sub:disabled{opacity:.55;cursor:default;}
+
+.sb-toast{
+  position:absolute;left:50%;bottom:18px;transform:translateX(-50%);
+  background:rgba(38,31,24,.92);color:#FBF7EE;padding:7px 14px;border-radius:999px;
+  font-size:12px;pointer-events:none;z-index:10;white-space:nowrap;
+}
+
+/* 移动端全屏暖纸卡片适配 */
+@media (max-width:640px){
+  .sb-overlay{padding:0;align-items:flex-end;background:rgba(28,22,16,.46);}
+  .sb-card{
+    max-width:none;height:100dvh;max-height:100dvh;border-radius:0;border:0;
+    transform:translateY(24px);
+  }
+  .sb-overlay.open .sb-card{transform:translateY(0);}
+  .sb-head{padding:calc(12px + env(safe-area-inset-top)) 14px 10px;}
+  .sb-body{padding:14px 15px calc(24px + env(safe-area-inset-bottom));}
+  .sb-topic{font-size:17.5px;}
+  .sb-grid-2{grid-template-columns:1fr;gap:9px;}
+  .sb-meters{gap:6px;}
+  .sb-meter{padding:8px 8px;}
+  .sb-meter-val{font-size:15px;}
+  .sb-scene-text{font-size:15px;line-height:1.72;}
+  .sb-choice-btn{padding:11px 12px;font-size:13px;}
+}
