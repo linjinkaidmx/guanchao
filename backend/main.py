@@ -4656,7 +4656,15 @@ def _synthesize_trajectory_llm(items: list, opinions: list, memory_text: str, to
         },
         "recent_thoughts": [
             {
-                "title": str(x.get("title") or "")[:24],
+                "title": (
+                    str(x.get("source_title") or "")[:36]
+                    if (
+                        (str(x.get("session_id") or "").startswith("debate:") or "辩论" in str(x.get("source_label") or ""))
+                        and str(x.get("source_title") or "").startswith(str(x.get("title") or "").strip())
+                        and len(str(x.get("source_title") or "")) > len(str(x.get("title") or "").strip())
+                    )
+                    else str(x.get("title") or "")[:24]
+                ),
                 "question": str(x.get("question") or "")[:48],
                 "source": str(x.get("source_label") or "对话")[:12],
                 "turns": int(x.get("turn_count") or 0),
@@ -4751,8 +4759,14 @@ def companion_trajectory(req: ThoughtTrajectoryRequest):
         q = str(it.get("question") or "").strip()
         if q == _TRAJECTORY_PLACEHOLDER_Q:
             q = ""
+        raw_t = str(it.get("title") or "未命名议题").strip()
+        src_t = str(it.get("source_title") or "").strip()
+        if kind == "辩论" and src_t and len(src_t) > len(raw_t) and src_t.startswith(raw_t):
+            disp_t = src_t[:26]
+        else:
+            disp_t = raw_t[:26]
         timeline.append({
-            "title": str(it.get("title") or "未命名议题")[:26],
+            "title": disp_t,
             "question": q[:44],
             "kind": kind,
             "date": _trajectory_date_label(it.get("updated_at")),
