@@ -219,6 +219,7 @@
   }
   if (drawerNewBtn) {
     drawerNewBtn.addEventListener('click', function () {
+      _activeHotTitle = '';
       closeDrawer();
       if (window.TZChat && window.TZChat.newSession) {
         window.TZChat.newSession().then(function () { showToast('已开启新对话'); });
@@ -237,16 +238,34 @@
     if (window.TZHotScroll && window.TZHotScroll.open) window.TZHotScroll.open();
   });
 
+  var _activeHotTitle = '';
+  try {
+    var _initHot = decodeURIComponent(new URLSearchParams(location.search).get('hot_title') || '').trim();
+    if (_initHot) {
+      _activeHotTitle = _initHot;
+      try { sessionStorage.setItem('tz_m_active_hot', _initHot); } catch (e2) {}
+    }
+  } catch (e) {}
+
   if (qDebate) qDebate.addEventListener('click', function () {
     if (!window.TZDebate || !window.TZDebate.start) return;
     var hotTitle = '';
-    try { hotTitle = decodeURIComponent(new URLSearchParams(location.search).get('hot_title') || ''); } catch (e) {}
+    try { hotTitle = decodeURIComponent(new URLSearchParams(location.search).get('hot_title') || '').trim(); } catch (e) {}
+    if (!hotTitle) hotTitle = _activeHotTitle;
     var pool = (window.TZHotScroll && window.TZHotScroll.getPool) ? window.TZHotScroll.getPool() : [];
-    var matched = pool.find(function (x) { return x && x.title === hotTitle; }) || pool[0] || null;
-    var curThought = lastThoughts.find(function (x) { return String(x.session_id || '') === getSid(); }) || lastThoughts[0] || null;
-    var title = hotTitle || (curThought && (curThought.question || curThought.title)) || (matched && matched.title) || '热点争议背后，个人代价与长期规则该如何权衡';
+    var curSid = getSid();
+    var curThought = lastThoughts.find(function (x) { return x && String(x.session_id || '') === curSid; }) || null;
+    var thoughtTitle = '';
+    if (curThought) {
+      var tTitle = String(curThought.title || '').trim();
+      var tQ = String(curThought.question || '').trim();
+      if (tTitle && tTitle !== '待整理') thoughtTitle = tTitle;
+      else if (tQ && tQ !== '这场讨论真正争的是什么？') thoughtTitle = tQ;
+    }
+    var targetTitle = hotTitle || thoughtTitle || (pool[0] && pool[0].title) || '热点争议背后，个人代价与长期规则该如何权衡';
+    var matched = pool.find(function (x) { return x && x.title === targetTitle; }) || pool[0] || null;
     window.TZDebate.start({
-      title: String(title).replace(/…+$/, '').trim(),
+      title: String(targetTitle).replace(/…+$/, '').trim(),
       summary: matched ? (matched.summary || '') : '',
       url: matched ? (matched.url || '') : ''
     });
