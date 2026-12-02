@@ -135,7 +135,7 @@ def main():
         client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         client.connect(HOST, 22, username=USER, password=pwd, timeout=20)
         lines.append("connected")
-        client.exec_command("mkdir -p /home/ubuntu/guanchao/.claude/skills/post-talk /home/ubuntu/guanchao/.claude/skills/comment-coach /home/ubuntu/guanchao/.claude/skills/debate-side /home/ubuntu/guanchao/.claude/skills/debate-judge /home/ubuntu/guanchao/.claude/skills/thinking-lens /home/ubuntu/guanchao/.claude/skills/hot-topic-intent /home/ubuntu/guanchao/.claude/skills/opinion-distill", timeout=20)[1].read()
+        client.exec_command("mkdir -p /home/ubuntu/guanchao/.claude/skills/post-talk /home/ubuntu/guanchao/.claude/skills/comment-coach /home/ubuntu/guanchao/.claude/skills/debate-side /home/ubuntu/guanchao/.claude/skills/debate-judge /home/ubuntu/guanchao/.claude/skills/thinking-lens /home/ubuntu/guanchao/.claude/skills/hot-topic-intent /home/ubuntu/guanchao/.claude/skills/opinion-distill /home/ubuntu/guanchao/.claude/skills/topic-sandbox", timeout=20)[1].read()
 
         # 上传前先把线上 py + skill 打包留底（保留最近 5 份），出问题可直接解包回滚
         backup_cmd = (
