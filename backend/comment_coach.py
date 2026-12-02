@@ -12,6 +12,7 @@ import os
 import re
 
 import service
+import skill_loader
 import stance_library
 
 log = logging.getLogger("comment_coach")
@@ -261,6 +262,36 @@ def _post_brief(post, limit=1100):
     return "标题：%s\n类型：%s\n正文或摘要：%s" % (title, kind or "未知", body)
 
 
+_STAGE_H2 = {
+    "open": "阶段一：open",
+    "stance": "阶段二：stance",
+    "opponent": "阶段三：opponent",
+    "self": "阶段四：self",
+    "event": "阶段五：event",
+    "close": "阶段六：close",
+}
+
+
+def _slice_comment_skill(skill, stage):
+    if not skill:
+        return ""
+    st_h2 = _STAGE_H2.get(stage)
+    if stage == "open":
+        keep = ["七条总原则", "输出协议", "硬规则"]
+    else:
+        keep = ["深度底线", "结论的四层", "输出协议", "硬规则"]
+    if st_h2:
+        keep.append(st_h2)
+    return skill_loader.slice_markdown(skill, keep)
+
+
+def _thinking_lens_block():
+    if not _LENS_ENABLED:
+        return ""
+    lens = skill_loader.read_skill_slice("thinking-lens", ("三个核心动作", "四个盲点", "使用边界"))
+    return ("\n\n【结构归因视角（thinking-lens）】\n" + lens) if lens else ""
+
+
 def _start_system(skill):
     return (
         "你是刘看山，正在和用户做「评论共思」。用户刚看完同一事件的评论区，现在在对话页。\n"
@@ -274,7 +305,7 @@ def _start_system(skill):
         "3. 只给 1—3 方立场，不一次倒完所有证据；\n"
         "4. 总问题必须贯穿后面所有讨论，不能是中途可以换掉的泛问；\n"
         "5. 如果类型是 summary，第一句必须说明「我这边只读到摘要」。\n\n"
-        "【产品 Skill】\n" + _skill_text(skill, 9000)
+        "【产品 Skill】\n" + _skill_text(_slice_comment_skill(skill, "open"), 9000)
     )
 
 
@@ -509,7 +540,8 @@ def _turn_system(skill, stage, state, allowed):
         "【产品 Skill】\n" % (
             stage, _stage_task(stage), _txt((state or {}).get("core_question"), 110),
             " / ".join(allowed), _agent_state(state))
-        + _skill_text(skill, 9000)
+        + _skill_text(_slice_comment_skill(skill, stage), 9000)
+        + (_thinking_lens_block() if stage == "event" else "")
     )
 
 
@@ -621,6 +653,10 @@ def turn(state, text, skill=""):
     except Exception:
         log.exception("comment coach turn failed")
 
+    if reply:
+        reply, hit_abandon = skill_loader.sanitize_reply(reply)
+        if hit_abandon:
+            reply = fallback
     if not reply:
         reply = fallback
     # 非收束轮最多一个问句；收束轮必须给出答案，不能只留问题。

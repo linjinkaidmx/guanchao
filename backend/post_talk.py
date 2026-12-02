@@ -13,6 +13,7 @@ import os
 import re
 
 import service
+import skill_loader
 
 log = logging.getLogger("post_talk")
 
@@ -263,6 +264,35 @@ def _fallback_intro(post):
     }
 
 
+_STAGE_H3 = {
+    "open": "1. open",
+    "anchor": "2. anchor",
+    "stance": "3. stance",
+    "opponent": "4. opponent",
+    "logic": "5. logic",
+    "root": "6. root",
+    "close": "7. close",
+}
+
+
+def _slice_post_skill(skill, stage):
+    if not skill:
+        return ""
+    h3_key = _STAGE_H3.get(stage)
+    if stage == "open":
+        keep = ("第一原则", "输出协议", "第一步", "第二步", "七个阶段", "硬规则")
+    else:
+        keep = ["深度底线", "结论的四层", "输出协议", "七个阶段", "硬规则"]
+        if stage in ("stance", "opponent"):
+            keep.append("三种特殊情形")
+    return skill_loader.slice_markdown(skill, keep, {"七个阶段": (h3_key,)} if h3_key else None)
+
+
+def _thinking_lens_block():
+    lens = skill_loader.read_skill_slice("thinking-lens", ("三个核心动作", "四个盲点", "使用边界"))
+    return ("\n\n【结构归因视角（thinking-lens）】\n" + lens) if lens else ""
+
+
 def _intro_system(skill):
     return (
         "你是刘看山。用户刚从阅读器点「和看山聊聊」，现在在对话页。\n"
@@ -284,7 +314,7 @@ def _intro_system(skill):
         "4. 不默认每篇帖子都有立场；没有立场就锚定事件、经历、信息或问题；\n"
         "5. 不逼用户必须选边；开场只问「你读完最在意哪一点」这一类问题，不问「你支持哪一边」；\n"
         "6. 不要出现「辩论、反方、输赢、想法卡」。\n\n"
-        "【产品 Skill】\n" + str(skill or "")[:24000]
+        "【产品 Skill】\n" + _slice_post_skill(skill, "open")[:12000]
     )
 
 
@@ -565,7 +595,8 @@ def _turn_system(skill, stage, state, allowed):
         "【产品 Skill】\n"
         % (stage, " | ".join(allowed), stage, (state or {}).get("user_turns") or 0,
            " / ".join(allowed), _agent_state(state), core_hint)
-        + str(skill or "")[:24000]
+        + _slice_post_skill(skill, stage)[:12000]
+        + (_thinking_lens_block() if stage == "root" else "")
     )
 
 
@@ -680,6 +711,10 @@ def turn(state, text, post, skill=""):
                     state[key] = value
     except Exception:
         log.exception("post talk turn failed")
+    if reply:
+        reply, hit_abandon = skill_loader.sanitize_reply(reply)
+        if hit_abandon:
+            reply = fallback
     if not reply:
         reply = fallback
     if exec_stage != "close" and _question_count(reply) > 1:

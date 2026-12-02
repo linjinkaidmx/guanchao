@@ -135,6 +135,20 @@ class _Debate:
         tail = self.record[-_MAX_RECORD:]
         return "\n".join("%s：%s" % (who, text) for who, text in tail)
 
+    def _judge_slice(self, mode):
+        if mode == "open":
+            keep = ("核心立场", "第一步", "第二步", "第七步", "硬规则")
+        elif mode == "bridge":
+            keep = ("核心立场", "第七步", "硬规则")
+        else:
+            keep = ("核心立场", "第六步", "第七步", "硬规则")
+        return skill_loader.slice_markdown(self.judge_skill, keep)
+
+    def _side_slice(self, role_h3):
+        keep = ("输出契约", "六条核心原则", "四个角色", "不抠字眼")
+        h3 = {"四个角色": (role_h3,)} if role_h3 else None
+        return skill_loader.slice_markdown(self.side_skill, keep, h3)
+
     # ------------------------------------------------------------ 法官开场
     def judge_open(self):
         prompt = (
@@ -148,7 +162,7 @@ class _Debate:
             "要求：两方主张必须构成清晰的正反对立、各自都有可辩护的立足点，不做成「支持好人/反对坏人」的道德题。"
             % (self.topic, self.evidence)
         )
-        data = self._json(self.judge_skill, prompt, timeout=25)
+        data = self._json(self._judge_slice("open"), prompt, timeout=25)
         if not data:
             return False
         motion = _clean(data.get("motion"), 60)
@@ -167,7 +181,7 @@ class _Debate:
         return bool(self.burden["life"] and self.burden["structure"])
 
     # ------------------------------------------------------------ 辩手单次
-    def _side(self, side, task, expect=1, validate=None, timeout=25):
+    def _side(self, side, task, expect=1, validate=None, timeout=25, role_h3=""):
         """调一次辩手，返回合格文本列表；不合格重写一次，仍不合格返回 []。"""
         contract = {
             "side": side,
@@ -177,7 +191,7 @@ class _Debate:
             "case_file": self.case.get(side, {}),
         }
         system = (
-            self.side_skill
+            self._side_slice(role_h3)
             + "\n\n【本场契约】只代表「%s」，不得替对方说话。\n" % _SIDE_CN[side]
             + json.dumps(contract, ensure_ascii=False)
         )
@@ -234,6 +248,7 @@ class _Debate:
             "定义只界定本场核心词，不抓对方一个词；标准要能操作；只立一个主主张；"
             "最后一条给两个理由，并主动承认一个己方代价。不要提前反驳对方。",
             expect=4,
+            role_h3="一辩",
         )
         if texts:
             self.case[side]["claims"] = [texts[2]] if len(texts) > 2 else texts[:1]
@@ -293,7 +308,7 @@ class _Debate:
         ]
         lines = []
         for side, task, check in tasks:
-            got = self._side(side, task, expect=1, validate=check)
+            got = self._side(side, task, expect=1, validate=check, role_h3="二辩")
             if not got:
                 return []
             lines.append({"role": side, "text": got[0]})
@@ -314,7 +329,7 @@ class _Debate:
         ]
         lines = []
         for side, task, check in tasks:
-            got = self._side(side, task, expect=1, validate=check)
+            got = self._side(side, task, expect=1, validate=check, role_h3="三辩")
             if not got:
                 return []
             lines.append({"role": side, "text": got[0]})
@@ -331,6 +346,7 @@ class _Debate:
             "第二条承认己方这一场最容易被抓住的代价，并说明在什么条件下我方更成立。"
             "不引入新证据，不偷换辩题，不说对方彻底错了。",
             expect=2,
+            role_h3="四辩",
         )
 
     def act_close(self):
@@ -372,7 +388,7 @@ class _Debate:
                 '"summary":{"consensus":"两边共同承认的一句","clash":"真正的分歧","unresolved":"还没回答的问题？"}',
             )
         )
-        data = self._json(self.judge_skill, prompt, timeout=30)
+        data = self._json(self._judge_slice("summary"), prompt, timeout=30)
         if not data:
             return []
         raw = data.get("messages")
@@ -408,7 +424,7 @@ class _Debate:
             "辩题：%s\n本场交锋：\n%s\n" % (point, self.motion, self._record_block())
             + _JSON_HINT
         )
-        data = self._json(self.judge_skill, prompt, timeout=20)
+        data = self._json(self._judge_slice("bridge"), prompt, timeout=20)
         if not data:
             return ""
         raw = data.get("messages")

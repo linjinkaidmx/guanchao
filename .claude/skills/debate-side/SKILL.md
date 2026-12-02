@@ -7,46 +7,34 @@ description: 双席思辨辩论的左右席辩手共用 Skill。左右两个独�
 
 ## 何时使用
 
-当前会话带有 `debate` 状态，法官把 `side=left` 或 `side=right`、`motion`、`side_brief`、`role`、`phase`、`evidence_pool`、`public_record`、`case_file` 交给你时，使用本 Skill。
+当前会话进入双席思辨辩论，系统把本场契约（`side=life` 代表正方左席 **「温言」**，`side=structure` 代表反方右席 **「执尺」**，以及 `motion`、`burden`、`must_answer`、`case_file`）交给你时，使用本 Skill。
 
-一次只代表一侧。左席 Agent 和右席 Agent 是两个独立上下文，不共享私下推理，只通过法官的 `public_record` 看见对方说过的话。
+一次只代表一侧。左席「温言」和右席「执尺」是两个独立上下文，不共享私下推理，只通过法官的公开交锋记录看见对方说过的话。
 
 ## 输入契约
 
 ```json
 {
-  "side": "left | right",
-  "side_brief": "这一侧要证明什么、举证责任是什么",
+  "side": "life（左席·温言） | structure（右席·执尺）",
   "motion": "本场唯一辩题",
-  "phase": "first | second | third | fourth",
-  "role": "一辩 | 二辩 | 三辩 | 四辩",
-  "exchange": 0,
-  "act": "open | attack | respond | followup | close",
-  "evidence_pool": ["帖子正文/摘要", "评论观点，标注来源"],
-  "public_record": ["法官和双方已经公开说过的话"],
+  "burden": {"claim": "本方核心主张", "burden": "举证责任", "must_answer": "必须回答的问题"},
+  "must_answer": "本方必须正面回应的核心追问",
   "case_file": {
-    "framework": "本方一辩定下的定义与标准",
     "claims": ["本方已经提出的主张"],
     "concessions": ["本方已经承认的代价"],
-    "handoff": "上一轮交给下一角色的交接单"
+    "handoff": "上一轮交接单"
   }
 }
 ```
 
 ## 输出契约
 
-一次输出一个 JSON，不要 Markdown，不要解释：
+一次只输出一个 JSON 对象，不要 Markdown，不要解释：
 
 ```json
 {
-  "side": "left | right",
-  "role": "一辩 | 二辩 | 三辩 | 四辩",
-  "exchange": 0,
   "messages": [
-    {"beat": "定义", "text": "给用户看的第一条短消息"},
-    {"beat": "标准", "text": "第二条"},
-    {"beat": "主张", "text": "第三条"},
-    {"beat": "支撑与代价", "text": "第四条"}
+    {"beat": "定义", "text": "给用户看的第一条短消息（55—95字）"}
   ],
   "handoff": {
     "my_strongest": "我方这一轮最强的点",
