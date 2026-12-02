@@ -25,9 +25,10 @@
   function ensure() {
     if (window.PCEnsureLogin) return window.PCEnsureLogin()
     if (token()) return Promise.resolve(true)
-    return fetch(API + '/api/account/login', {
+    var cid = 'pc-' + Date.now()
+    return fetch(API + '/api/account/guest', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nickname: 'demo', password: 'demo1234', client_id: 'pc-' + Date.now() })
+      body: JSON.stringify({ client_id: cid })
     }).then(function (r) { return r.json() }).then(function (d) {
       if (d && d.ok && d.token) { localStorage.setItem(LS_TOKEN, d.token); return true }
       return false

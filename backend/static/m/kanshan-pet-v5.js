@@ -5,7 +5,7 @@
 (function () {
   'use strict'
 
-  var STATIC_MOBILE = 'img/kanshan-hot-scroll.png?v=20261127hot1'
+  var STATIC_MOBILE = 'img/kanshan-host.png?v=20261202m1'
   var STATIC_DESKTOP = 'img/kanshan-host.png?v=20261124host1'
   var STATIC_LIFE = 'img/life-puppet.png?v=20261124rt1'
   var STATIC_STRUCT = 'img/structure-puppet.png?v=20261124rt1'
@@ -248,15 +248,14 @@
     root = document.createElement('div')
     root.id = 'tk-kanshan-pet'
     root.className = isDesktop ? 'desktop global' : ''
-    root.setAttribute('aria-label', isDesktop ? '刘看山' : '刘看山，打开今日热榜')
+    root.setAttribute('aria-label', isDesktop ? '刘看山' : '刘看山，点一下打招呼')
     root.setAttribute('data-state', 'idle')
     root.innerHTML =
       '<div class="tk-pet-aura"><i></i></div>' +
       '<div class="tk-pet-bubble" role="status" aria-live="polite"></div>' +
       '<div class="tk-pet-clip">' +
-        '<div class="tk-pet-body" role="button" tabindex="0" aria-label="' + (isDesktop ? '点击后，再点页面上的位置，让刘看山走过去' : '打开今日热榜，按住可以拖动') + '">' +
+        '<div class="tk-pet-body" role="button" tabindex="0" aria-label="' + (isDesktop ? '点击后，再点页面上的位置，让刘看山走过去' : '刘看山陪伴小助手，点一下打招呼，按住可拖动') + '">' +
           '<img class="tk-pet-img" alt="刘看山" src="' + STATIC + '">' +
-          (isDesktop ? '' : '<span class="tk-hot-tag" aria-hidden="true">今日热榜</span>') +
         '</div>' +
       '</div>'
     document.body.appendChild(root)
@@ -909,7 +908,7 @@
       { title: "钩子：谁先疼", lines: [
         { role: "host", text: "这条「" + t + "」，先别急着分对错。它真落地，最先被改变的是谁的一天？", heat: 2 },
         { role: "life", text: "我先看具体人。一个刚下班的人，今天可能多付时间、钱，或者一个本来能退一步的机会。", heat: 2 },
-        { role: "structure", text: "我先看规则。这个代价是个例，还是制度必然？个例能让人疼，不能直接推出规则错了。", heat: 2 }
+        { role: "structure", text: "我执尺看前提。这个代价是个例，还是制度必然？个例能让人疼，不能直接推出规则错了。", heat: 2 }
       ] },
       { title: "对撞：谁在替谁说话", lines: [
         { role: "life", text: "那你说，规则真公平的话，为什么总是最没得选的人先承担？", heat: 3 },
@@ -999,17 +998,17 @@
         '</div>' +
       '</div>' +
       '<div class="tk-dt-actor tk-dt-life" data-role="life">' +
-        '<div class="tk-dt-portrait"><img src="' + STATIC_LIFE + '" alt="生活派"></div>' +
+        '<div class="tk-dt-portrait"><img src="' + STATIC_LIFE + '" alt="温言"></div>' +
         '<div class="tk-dt-bubble" data-role="life">' +
-          '<span class="tk-dt-who">生活派</span>' +
+          '<span class="tk-dt-who">温言</span>' +
           '<div class="tk-dt-text"></div>' +
           '<span class="tk-dt-hint">幕内自动，点一下暂停/继续</span>' +
         '</div>' +
       '</div>' +
       '<div class="tk-dt-actor tk-dt-structure" data-role="structure">' +
-        '<div class="tk-dt-portrait"><img src="' + STATIC_STRUCT + '" alt="结构派"></div>' +
+        '<div class="tk-dt-portrait"><img src="' + STATIC_STRUCT + '" alt="执尺"></div>' +
         '<div class="tk-dt-bubble" data-role="structure">' +
-          '<span class="tk-dt-who">结构派</span>' +
+          '<span class="tk-dt-who">执尺</span>' +
           '<div class="tk-dt-text"></div>' +
           '<span class="tk-dt-hint">幕内自动，点一下暂停/继续</span>' +
         '</div>' +

@@ -1,25 +1,8 @@
-# 知一 2.0 · 忽略规则
-#
-# 原则：可重建的东西一律不进版本库。
-# 曾出现过构建快照堆积（一度 129MB / 45 个 dist 目录），也出现过明文凭据被推上公开仓库，
-# 因此下面按「依赖 / 产物 / 凭据 / 数据 / 临时 / 工作区 / 素材」分组，便于维护。
+# 观潮 · Git 忽略规则
 
 # ---------- 依赖 ----------
 node_modules/
 .pnpm-store/
-
-# ---------- 构建产物（全部可由源码重建）----------
-# 注意：观潮是原生静态双端（backend/static/pc、backend/static/m 是手写源码，不是构建产物），
-# 必须入库；这里只忽略旧项目的备份快照。
-dist/
-dist*/
-backend/static_bak_prev/
-backend/static_bak*/
-backend/static_tmp*/
-backend/static/pc_backup_*/
-backend/static/m_backup_*/
-*.bak
-*.bak_*
 
 # ---------- Python ----------
 __pycache__/
@@ -29,110 +12,66 @@ __pycache__/
 venv/
 env/
 
-# ---------- 凭据（绝不入库）----------
+# ---------- 构建快照与备份 ----------
+# 说明：backend/static/pc 与 backend/static/m 是手写前端源码，正常入库；仅忽略备份目录。
+dist/
+dist*/
+backend/static_bak*/
+backend/static_tmp*/
+backend/static/pc_backup_*/
+backend/static/m_backup_*/
+*.bak
+*.bak_*
+
+# ---------- 凭据与密钥（绝不入库） ----------
 .env
 .env.bak*
 .env.local
 .env.*.local
 *_ssh_pass.txt
-tz_ssh_pass.txt
 *.pem
 *.key
+**/token-key.json
 
-# ---------- 本地数据库（含账号 / 错题 / 题库数据）----------
+# ---------- 本地数据库与运行缓存 ----------
 backend/data/
+backend/_watch_cache.json
+backend/_match_cache.json
+backend/_debate_cache.json
 *.db
 *.db-shm
 *.db-wal
 *.sqlite
 *.sqlite3
 
-# ---------- 临时产物 ----------
+# ---------- 临时文件与日志 ----------
 *.tar.gz
 *.log
 *.tmp
-*.timestamp-*.mjs
-_cleanup_report.txt
-_handbook*
+*.zip
+/_*
+backend/_*
+!backend/_deploy_guanchao.py
+!backend/tests/_test_*.py
 .tmp/
 tmp/
 
-# ---------- 编辑器 / 系统 ----------
+# ---------- 编辑器与系统 ----------
 .idea/
 .vscode/
 *.swp
 .DS_Store
 Thumbs.db
 
-# ---------- 工作区内部数据（任意层级：QA 截图、记忆、实验产物）----------
+# ---------- 本地归档与工作区过程目录 ----------
 .learnbuddy/
 **/.learnbuddy/
-*_accounts.json
-*_ab/
-_legacy_removed/
-_snapshot_*/
-
-# ---------- 数据导出（走脚本重新生成，不入库）----------
-*_dump.json
-*bank_full*.json
-
-# ---------- 本地存档（体积大 / 属交付材料，不进代码仓库）----------
-参赛素材/
-skills-export/
-
-# ---------- 工作区过程产物（2026-10-13 起源码走白名单导出：参赛素材/决赛/_export_source.py）----------
-# 根目录一次性脚本/日志/杂项
-/_*
-/processed_image_*.png
-/*.zip
-/移动端体检报告.md
-/知一网站二维码.png
-/知一3.0_产品分析与介绍优化方案.md
-/海报背景.png
-/公式渲染泄漏_检测报告与修复方案.md
-
-# 过程目录（探针/诊断/设计稿/内部文档等，均不属应用源码）
-_diag/
-_chrome_tmp_profile_*/
-poster/
-design/
-docs/
-migration/
-output/
-ppt-deck-frontend/
-generated-images/
-artifacts/
-scripts/
 .workbuddy/
-
-# backend 一次性脚本（离线回归 _test_*.py 与部署/打包脚本保留入库）
-backend/_*
-!backend/_test_*.py
-!backend/_deploy_*.py
-!backend/_build_*.py
-!backend/_unify_*.py
-!backend/_patch_*.py
-backend/scripts_tmp/
-
-# frontend 一次性脚本（离线回归 _test_*.mjs 与端到端 _qa_*.mjs 保留入库）
-frontend/_*
-!frontend/_test_*.mjs
-!frontend/_qa_*.mjs
-
-# 默认隐藏的商业 IP 角色形象素材（代码定义保留，素材不入库）
-frontend/public/companions/nailong*
-frontend/public/companions/naiwa*
-frontend/public/companions/**/nailong*
-frontend/public/companions/**/naiwa*
-**/token-key.json
-
-# ---------- 同舟 P6（2026-11-15）----------
-# 根目录端口探测等临时产物
-_portcheck*.txt
-_restart_ok.txt
-# 一次性开发/调试脚本归档目录
-scripts/_dev/
-backend/_dev/
-
-backend/_watch_cache.json
-backend/_match_cache.json
+docs/
+design/
+poster/
+scripts/
+参赛素材/
+artifacts/
+output/
+generated-images/

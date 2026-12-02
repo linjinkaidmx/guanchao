@@ -4,8 +4,18 @@
   var LS_TOKEN = 'zhiyi_account_token'
   var LS_USER = 'zhiyi_account_user'
   var API = window.TZ_BASE || ''
+  var IS_DRAWER = location.search.indexOf('drawer=1') >= 0
   var bodyEl = document.getElementById('body')
   var exploreLoaded = false
+  function parentWin() {
+    try { return (window.parent && window.parent !== window) ? window.parent : null } catch (e) { return null }
+  }
+  function navTop(url) {
+    try {
+      if (window.top && window.top !== window) { window.top.location.href = url; return }
+    } catch (e) {}
+    location.href = url
+  }
   function getToken() { try { return localStorage.getItem(LS_TOKEN) || '' } catch (e) { return '' } }
   function getUser() { try { return localStorage.getItem(LS_USER) || '' } catch (e) { return '' } }
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML }
@@ -89,7 +99,11 @@
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token: token, content_type: 'all', limit: 20 })
     }).then(function (r) { return r.json() }).then(function (d) {
-      if (d && d.ok) { renderZhihuItems(d.items || []); return }
+      if (d && d.ok) {
+        var st = document.getElementById('meStatZhihu')
+        if (st) st.textContent = String((d.items || []).length)
+        renderZhihuItems(d.items || []); return
+      }
       if (d && d.mock_oauth) {
         card.innerHTML = zhihuHeader(0) +
           '<div class="zhihu-empty"><div class="zhihu-empty-title">演示授权模式</div>' +
@@ -97,12 +111,15 @@
         return
       }
       if (d && d.needs_oauth) {
-        card.innerHTML = zhihuHeader(0) +
-          '<div class="zhihu-empty"><div class="zhihu-empty-title">绑定知乎账号后可见</div>' +
-          '<p>' + (d.oauth_expired ? '知乎授权已过期，请重新绑定。' : '只展示你自己的公开创作，不会读取别人的内容。') + '</p>' +
-          '<button class="zhihu-btn" id="zhihuBind">去绑定知乎账号</button></div>'
+        var msg = d.oauth_expired ? '知乎授权已过期，请重新绑定。' : '只展示你自己的公开创作，不会读取别人的内容。'
+        card.innerHTML = zhihuHeader(0) + (IS_DRAWER
+          ? '<div class="zhihu-bind-row"><div class="zhihu-bind-copy"><b>绑定知乎账号后可见</b><span>' + msg + '</span></div>' +
+            '<button class="zhihu-btn" id="zhihuBind">去绑定</button></div>'
+          : '<div class="zhihu-empty"><div class="zhihu-empty-title">绑定知乎账号后可见</div>' +
+            '<p>' + msg + '</p>' +
+            '<button class="zhihu-btn" id="zhihuBind">去绑定知乎账号</button></div>')
         var b = document.getElementById('zhihuBind')
-        if (b) b.addEventListener('click', function () { location.href = API + '/api/auth/zhihu/login' })
+        if (b) b.addEventListener('click', function () { navTop(API + '/api/auth/zhihu/login') })
         return
       }
       card.innerHTML = zhihuHeader(0) +
@@ -333,6 +350,13 @@
     Array.prototype.forEach.call(box.querySelectorAll('.cocoon-post-title[data-post-id]'), function (a) {
       a.addEventListener('click', function (e) {
         var pid = a.getAttribute('data-post-id')
+        var pw = parentWin()
+        if (pid && IS_DRAWER && pw && pw.TZStoryReader && pw.TZStoryReader.open) {
+          e.preventDefault()
+          if (pw.PCMeDrawer && pw.PCMeDrawer.close) pw.PCMeDrawer.close()
+          pw.TZStoryReader.open(pid)
+          return
+        }
         if (pid && window.TZStoryReader && window.TZStoryReader.open) {
           e.preventDefault()
           window.TZStoryReader.open(pid)
@@ -413,12 +437,15 @@
         '<div class="onboard-empty">花 30 秒选一下你最近关心的领域，后面推的帖子会更像你，也会留一个你想拓宽的角落。</div>' +
         '<button class="onboard-action" id="onboardAction">开始选择</button>'
       document.getElementById('onboardAction').addEventListener('click', function () {
-        window.TZOnboard.open({
+        var pw = parentWin()
+        var ob = (IS_DRAWER && pw && pw.TZOnboard) ? pw.TZOnboard : window.TZOnboard
+        ob.open({
           token: token,
           onDone: function () {
             toast('已经记下')
             loadOnboarding(token)
             loadCocoon(token, true)
+            if (pw && pw.PCProfile && pw.PCProfile.load) pw.PCProfile.load(true)
           }
         })
       })
@@ -426,6 +453,8 @@
     }
     var interests = (p.interests || []).map(function (x) { return chip(x) }).join('')
     var stretch = (p.stretch || []).map(function (x) { return chip(x, ' stretch') }).join('')
+    var stDiet = document.getElementById('meStatDiet')
+    if (stDiet) stDiet.textContent = String(Math.max(loadLocalDietCount(), (p.interests || []).length + (p.stretch || []).length))
     var helpMap = {
       facts: '先把事实和来源摆清',
       clarify: '一次给几种说法，不逼你马上判断',
@@ -446,13 +475,16 @@
       '<div>看山会：<b>' + esc(helpText) + '</b></div>' +
       '</div>'
     document.getElementById('onboardEdit').addEventListener('click', function () {
-      window.TZOnboard.open({
+      var pw = parentWin()
+      var ob = (IS_DRAWER && pw && pw.TZOnboard) ? pw.TZOnboard : window.TZOnboard
+      ob.open({
         token: token,
         initial: p,
         onDone: function () {
           toast('已经更新')
           loadOnboarding(token)
           loadCocoon(token, true)
+          if (pw && pw.PCProfile && pw.PCProfile.load) pw.PCProfile.load(true)
         }
       })
     })
@@ -472,21 +504,142 @@
     })
   }
 
+  function loadLocalOpinions() {
+    try {
+      var raw = JSON.parse(localStorage.getItem('tz_pc_op_history_v1') || '[]')
+      return Array.isArray(raw) ? raw : []
+    } catch (e) { return [] }
+  }
+
+  function loadLocalDietCount() {
+    try {
+      var raw = JSON.parse(localStorage.getItem('tz_pc_diet_v1') || '{}')
+      return raw && typeof raw === 'object' ? Object.keys(raw).length : 0
+    } catch (e) { return 0 }
+  }
+
+  function fmtOpDate(ts) {
+    if (!ts) return ''
+    try {
+      var d = new Date(Number(ts))
+      return (d.getMonth() + 1) + '月' + d.getDate() + '日'
+    } catch (e) { return '' }
+  }
+
+  function renderOpinions() {
+    var card = document.getElementById('opinionArchiveCard')
+    if (!card) return
+    var list = loadLocalOpinions()
+    var homeHref = window.TZ_HOME || './'
+    var html = '<div class="me-op-head"><div><div class="me-sec-title">已成形的观点</div>' +
+      '<div class="me-sec-sub">只用你在对话里说过的话整理而成</div></div>' +
+      '<span class="me-op-cnt">' + list.length + ' 篇</span></div>'
+    if (!list.length) {
+      html += '<div class="me-op-empty">还没有已成形的观点。回到书房和刘看山聊满两轮，就能自动收成一篇 400 字独立观点稿。</div>'
+      card.innerHTML = html
+      return
+    }
+    html += '<div class="me-op-list">'
+    for (var i = 0; i < Math.min(4, list.length); i++) {
+      var it = list[i] || {}
+      var paras = Array.isArray(it.paras) ? it.paras : []
+      var ex = paras.map(function (p) { return (p && p.text) || '' }).join(' ').trim()
+      html += '<a class="me-op-item" href="' + esc(homeHref) + '">' +
+        '<div class="me-op-meta"><span class="me-op-topic">' + esc(it.topic || '书房观点') + '</span>' +
+        '<span>' + esc(fmtOpDate(it.updatedAt)) + '</span></div>' +
+        '<div class="me-op-t">' + esc(it.title || '未命名观点') + '</div>' +
+        (ex ? '<div class="me-op-ex">' + esc(ex) + '</div>' : '') +
+        '</a>'
+    }
+    html += '</div>'
+    card.innerHTML = html
+    if (IS_DRAWER) {
+      Array.prototype.forEach.call(card.querySelectorAll('.me-op-item'), function (a) {
+        a.addEventListener('click', function (e) {
+          var pw = parentWin()
+          if (pw && pw.PCMeDrawer && pw.PCMeDrawer.close) {
+            e.preventDefault()
+            pw.PCMeDrawer.close()
+          }
+        })
+      })
+    }
+  }
+
   function renderLoggedIn(name, token) {
-    var initial = (name || '看').slice(0, 1)
-    bodyEl.innerHTML =
-      '<div class="user-card"><div class="avatar">' + esc(initial) + '</div>' +
-      '<div class="u-main"><div class="u-name">' + esc(name || '知乎用户') + '</div>' +
-      '<div class="u-sub">已登录 · 观潮账号</div></div></div>' +
-      '<section class="onboard-card" id="onboardCard"></section>' +
-      '<section class="cocoon-card" id="cocoonCard"></section>' +
-      '<section class="zhihu-card" id="zhihuCard"></section>' +
-      '<section class="zhihu-card" id="zhihuDataCard" style="display:none"></section>' +
-      '<button class="logout" id="logoutBtn">退出登录</button>'
+    var rawName = String(name || '').trim()
+    var isGuest = !rawName || rawName.indexOf('guest_') === 0 || rawName === 'demo'
+    var displayName = isGuest ? '观潮访客' : rawName
+    var badgeText = isGuest ? '独立访客书房' : '观潮书房账号'
+    var initial = displayName.slice(0, 1)
+    var opinions = loadLocalOpinions()
+    var dietCnt = loadLocalDietCount()
+    if (IS_DRAWER) {
+      bodyEl.innerHTML =
+        '<section class="me-hero">' +
+          '<div class="me-hero-top">' +
+            '<div class="me-hero-id">' +
+              '<div class="me-avatar">' + esc(initial) + '</div>' +
+              '<div class="me-id-copy">' +
+                '<div class="me-id-row"><span class="me-name">' + esc(displayName) + '</span><span class="me-badge">' + esc(badgeText) + '</span></div>' +
+                '<div class="me-sub">五维信息视角 · 信息食谱 · 思考沉淀</div>' +
+              '</div>' +
+            '</div>' +
+            '<button class="me-logout-btn" id="logoutBtn" type="button">退出</button>' +
+          '</div>' +
+          '<div class="me-hero-right">' +
+            '<div class="me-stats">' +
+              '<div class="me-stat"><b id="meStatOps">' + opinions.length + '</b><span>成形观点</span></div>' +
+              '<div class="me-stat"><b id="meStatDiet">' + dietCnt + '</b><span>关注词条</span></div>' +
+              '<div class="me-stat"><b id="meStatZhihu">—</b><span>知乎创作</span></div>' +
+            '</div>' +
+          '</div>' +
+        '</section>' +
+        '<div class="me-grid">' +
+          '<div class="me-col">' +
+            '<section class="cocoon-card" id="cocoonCard"></section>' +
+            '<section class="onboard-card" id="onboardCard"></section>' +
+            '<section class="me-card" id="opinionArchiveCard"></section>' +
+            '<section class="zhihu-card" id="zhihuCard"></section>' +
+            '<section class="zhihu-card" id="zhihuDataCard" style="display:none"></section>' +
+          '</div>' +
+        '</div>'
+    } else {
+      bodyEl.innerHTML =
+        '<section class="me-hero">' +
+          '<div class="me-hero-id">' +
+            '<div class="me-avatar">' + esc(initial) + '</div>' +
+            '<div class="me-id-copy">' +
+              '<div class="me-id-row"><span class="me-name">' + esc(displayName) + '</span><span class="me-badge">' + esc(badgeText) + '</span></div>' +
+              '<div class="me-sub">热点背后，各有来处 · 你的五维信息视角与阅读食谱</div>' +
+            '</div>' +
+          '</div>' +
+          '<div class="me-hero-right">' +
+            '<div class="me-stats">' +
+              '<div class="me-stat"><b id="meStatOps">' + opinions.length + '</b><span>成形观点</span></div>' +
+              '<div class="me-stat"><b id="meStatDiet">' + dietCnt + '</b><span>关注词条</span></div>' +
+              '<div class="me-stat"><b id="meStatZhihu">—</b><span>知乎创作</span></div>' +
+            '</div>' +
+            '<button class="me-logout-btn" id="logoutBtn" type="button">退出登录</button>' +
+          '</div>' +
+        '</section>' +
+        '<div class="me-grid">' +
+          '<div class="me-col">' +
+            '<section class="cocoon-card" id="cocoonCard"></section>' +
+            '<section class="me-card" id="opinionArchiveCard"></section>' +
+          '</div>' +
+          '<div class="me-col">' +
+            '<section class="onboard-card" id="onboardCard"></section>' +
+            '<section class="zhihu-card" id="zhihuCard"></section>' +
+            '<section class="zhihu-card" id="zhihuDataCard" style="display:none"></section>' +
+          '</div>' +
+        '</div>'
+    }
     document.getElementById('logoutBtn').addEventListener('click', function () {
       localStorage.removeItem(LS_TOKEN); localStorage.removeItem(LS_USER)
       toast('已退出'); setTimeout(render, 400)
     })
+    renderOpinions()
     loadOnboarding(token)
     loadCocoon(token)
     loadZhihu(token)
@@ -494,15 +647,18 @@
   }
 
   function renderLogin(mock) {
+    var homeHref = window.TZ_HOME || './'
     bodyEl.innerHTML =
-      '<div class="login-box">' +
-      '<div class="tip">登录后，看山会记住你的关注话题、阅读记录与收藏。</div>' +
+      '<div class="me-login-wrap"><div class="login-box">' +
+      '<h1 class="login-box-title">进入你的观潮书房</h1>' +
+      '<div class="tip">登录后，刘看山会记住你的信息食谱、五维信息画像与思考档案。</div>' +
       '<button class="zh-btn" id="zhBtn">使用知乎账号登录</button>' +
+      (IS_DRAWER ? '' : '<a class="zh-btn ghost" href="' + esc(homeHref) + '" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">先回书房继续逛</a>') +
       (mock ? '<p class="zh-note">当前为演示联调模式：未配置赛事 App Key，将走 Mock 授权打通完整登录流程。</p>' : '') +
       '<p class="zh-note">登录即表示同意在本应用内读取你的知乎公开基础信息（昵称、头像）用于建立观潮账号。</p>' +
-      '</div>'
+      '</div></div>'
     document.getElementById('zhBtn').addEventListener('click', function () {
-      location.href = API + '/api/auth/zhihu/login'
+      navTop(API + '/api/auth/zhihu/login')
     })
   }
 

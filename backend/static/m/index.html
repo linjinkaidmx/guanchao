@@ -1,11 +1,11 @@
 ﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<script>window.TZ_BASE=(location.pathname.indexOf('/tongzhou')===0?'/tongzhou':'');</script>
+<script>window.TZ_BASE=(location.pathname.indexOf('/guanchao')===0?'/guanchao':'');</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#F6F7F9">
+<meta name="theme-color" content="#F5EFE4">
 <title>观潮 · 刘看山</title>
 <meta name="description" content="观潮：热点背后，各有来处。把一条热点拆成几股观点，看清每一股的来处，再决定自己站哪边。">
 <link rel="icon" href="favicon-v3.ico" sizes="16x16 32x32 48x48">
@@ -16,14 +16,14 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="观潮 · 热点背后，各有来处">
 <meta property="og:description" content="把一条热点拆成几股观点，看清每一股的来处，再决定自己站哪边。">
-<meta property="og:image" content="http://134.175.43.105/tongzhou/pc/img/og-share.jpg">
+<meta property="og:image" content="http://134.175.43.105/guanchao/pc/img/og-share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="kanshan-pet.css?v=20261127hot2">
-<link rel="stylesheet" href="story-reader.css?v=20261122chat1">
-<link rel="stylesheet" href="hot-scroll.css?v=20261127hot4">
-<link rel="stylesheet" href="m-profile.css?v=20261129frame10">
+<link rel="stylesheet" href="kanshan-pet.css?v=20261202m2">
+<link rel="stylesheet" href="story-reader.css?v=20261202m1">
+<link rel="stylesheet" href="hot-scroll.css?v=20261202m1">
+<link rel="stylesheet" href="m-profile.css?v=20261202m1">
 <link rel="stylesheet" href="onboard.css?v=20261123a">
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 <style>
@@ -685,51 +685,72 @@
   .confirm-cancel{background:var(--surface-soft); color:var(--ink);}
   .confirm-delete{background:var(--focus); color:#fff;}
 </style>
-<link rel="stylesheet" href="zhihu-theme.css?v=20261118d">
+<link rel="stylesheet" href="zhihu-theme.css?v=20261201m1">
+<link rel="stylesheet" href="m-study.css?v=20261202m3">
 </head>
 <body data-kanshan-page="home">
   <div class="phone">
-    <!-- 顶栏：左搜索 · 中间角色名 · 右功能入口 -->
+    <!-- 顶栏：左思考档案 · 中间刘看山性格卡 · 右搜索与五维画像 -->
     <header class="topbar">
-      <button class="icon-btn" id="btnSearch" aria-label="搜索" title="搜索">
+      <button class="icon-btn" id="mArchiveBtn" type="button" aria-label="打开思考档案" title="思考档案">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-          <circle cx="11" cy="11" r="6.5"></circle><line x1="20" y1="20" x2="15.8" y2="15.8"></line>
+          <line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="16" y2="12"></line><line x1="4" y1="17" x2="20" y2="17"></line>
         </svg>
       </button>
-      <button class="brand-pill" id="brandPill" type="button" aria-label="查看刘看山的性格卡" aria-haspopup="dialog" aria-expanded="false"><span class="brand-ring"></span><span class="brand-name" id="brandName">刘看山</span></button>
-      <button class="icon-btn" id="btnMenu" aria-label="打开我的画像" title="我的画像">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-          <circle cx="12" cy="12" r="8.4"></circle>
-          <path d="M5.2 13.4c3.4 3.7 9.6 4.2 13.4 1.2"></path>
-        </svg>
-        <span class="menu-dot" id="menuDot"></span>
-      </button>
+      <button class="brand-pill" id="brandPill" type="button" aria-label="查看刘看山的性格卡" aria-haspopup="dialog" aria-expanded="false"><span class="brand-ring"></span><span class="brand-name" id="brandName">刘看山</span><span class="brand-sub">· 观潮</span></button>
+      <div class="topbar-right">
+        <button class="icon-btn" id="btnSearch" type="button" aria-label="搜索聊天记录" title="搜索记录">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="6.5"></circle><line x1="19.5" y1="19.5" x2="15.8" y2="15.8"></line>
+          </svg>
+        </button>
+        <button class="icon-btn" id="btnMenu" type="button" aria-label="打开我的五维画像" title="我的画像">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="8.5" r="3.5"></circle>
+            <path d="M5.5 19.2c1.2-3 3.7-4.5 6.5-4.5s5.3 1.5 6.5 4.5"></path>
+          </svg>
+          <span class="menu-dot" id="menuDot"></span>
+        </button>
+      </div>
     </header>
 
     <!-- 消息流 -->
     <main class="messages" id="messages"></main>
 
     <!-- 搜索历史对话 -->
-    <div class="search-page" id="searchPage" aria-hidden="true">
+    <div class="search-mask" id="searchMask"></div>
+    <div class="search-page" id="searchPage" role="dialog" aria-modal="true" aria-label="搜索对话记录" aria-hidden="true">
       <div class="search-top">
-        <button class="search-back" id="searchBack" aria-label="关闭搜索">‹</button>
+        <button class="search-back" id="searchBack" type="button" aria-label="关闭搜索">‹</button>
         <div class="search-input-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <circle cx="11" cy="11" r="6.5"></circle><line x1="20" y1="20" x2="15.8" y2="15.8"></line>
           </svg>
-          <input class="search-input" id="searchInput" type="text" inputmode="search" placeholder="搜索聊天记录" autocomplete="off">
+          <input class="search-input" id="searchInput" type="text" inputmode="search" placeholder="搜索你说过的话或看山回复…" autocomplete="off">
+          <button class="search-clear" id="searchClear" type="button" aria-label="清空" hidden>清空</button>
         </div>
-        <button class="search-clear" id="searchClear" aria-label="清空">×</button>
+        <button class="search-esc" id="searchEsc" type="button" aria-label="关闭搜索">取消</button>
       </div>
-      <div class="search-tabs">
-        <button class="search-tab active" id="searchAll" data-scope="all">全部会话</button>
-        <button class="search-tab" id="searchCurrent" data-scope="current">当前会话</button>
+      <div class="search-subbar">
+        <div class="search-tabs" role="tablist" aria-label="搜索范围">
+          <button class="search-tab active" id="searchAll" type="button" data-scope="all">全部会话</button>
+          <button class="search-tab" id="searchCurrent" type="button" data-scope="current">当前会话</button>
+        </div>
+        <div class="search-meta" id="searchMeta">输入关键词搜索对话</div>
       </div>
-      <div class="search-meta" id="searchMeta">搜索你说过的话，或看山回过的内容。</div>
+      <div class="search-hints" id="searchHints">
+        <span class="search-hints-lbl">试试搜</span>
+        <button type="button" class="search-hint-chip" data-q="热榜">热榜</button>
+        <button type="button" class="search-hint-chip" data-q="法律">法律</button>
+        <button type="button" class="search-hint-chip" data-q="规则">规则</button>
+        <button type="button" class="search-hint-chip" data-q="就业">就业</button>
+        <button type="button" class="search-hint-chip" data-q="观点">观点</button>
+        <button type="button" class="search-hint-chip" data-q="AI">AI</button>
+      </div>
       <div class="search-results" id="searchResults"></div>
       <div class="search-empty" id="searchEmpty">
-        <b>没有找到相关消息</b>
-        <span>换一个词试试，比如“热榜”“帖子”“观点”。</span>
+        <b>没有找到相关记录</b>
+        <span>换一个词试试，或切换为「全部会话」。</span>
       </div>
     </div>
 
@@ -785,43 +806,60 @@
       </div>
     </div>
 
-    <!-- 刘看山性格卡：只读 -->
+    <!-- 刘看山 · 性格卡（只读） -->
     <div class="soul-mask" id="soulMask"></div>
     <section class="soul-sheet" id="soulSheet" role="dialog" aria-modal="true" aria-labelledby="soulTitle" aria-hidden="true">
       <div class="soul-grab"></div>
       <button class="soul-close" id="soulClose" type="button" aria-label="关闭">×</button>
       <div class="soul-hero">
-        <div class="soul-avatar"><img src="img/kanshan-phone.png" alt="刘看山"></div>
+        <div class="soul-avatar"><img src="img/kanshan-host.png" alt="刘看山"></div>
         <div class="soul-hero-copy">
-          <div class="soul-name" id="soulTitle">刘看山</div>
-          <div class="soul-role" id="soulOneLine">一只住在手机右侧的北极狐：好奇、安静、偶尔冷幽默。</div>
+          <div class="soul-name-row">
+            <div class="soul-name" id="soulTitle">刘看山</div>
+            <span class="soul-badge" id="soulBadge">书房陪读 · 辩论主持</span>
+          </div>
+          <div class="soul-role" id="soulOneLine">好奇、克制、带一点冷幽默的北极狐。陪你拆开热点背后的不同来处，但不替你下结论。</div>
         </div>
       </div>
       <div class="soul-body">
-        <section class="soul-section">
-          <h3 class="soul-h">关于他</h3>
-          <div class="soul-about" id="soulAbout"></div>
-        </section>
+        <div class="soul-specs" id="soulSpecs"></div>
         <section class="soul-section">
           <h3 class="soul-h">性格底色</h3>
           <div class="soul-traits" id="soulTraits"></div>
         </section>
         <section class="soul-section">
-          <h3 class="soul-h">他信这几件事</h3>
-          <ol class="soul-truths" id="soulTruths"></ol>
+          <h3 class="soul-h">在观潮书房，他陪你做</h3>
+          <div class="soul-duties" id="soulDuties"></div>
         </section>
-        <section class="soul-section">
-          <h3 class="soul-h">他说话的样子</h3>
-          <div class="soul-quote" id="soulQuote">嗯，我先看看。</div>
-          <div class="soul-signature" id="soulSignature"></div>
-          <div class="soul-speech-note" id="soulSpeechNote"></div>
-        </section>
-        <div class="soul-lock">这张性格卡由观潮设定，不会变，也不能改。</div>
+        <div class="soul-quote soul-signoff" id="soulQuote">「嗯，我先看看——你不用现在同意我。」</div>
       </div>
     </section>
 
-    <!-- 输入区：加号 · 文字 · 语音/发送 -->
+    <!-- 输入区：底部拇指区轻书签条 + 引用条 + 文字/语音输入 -->
     <footer class="inputbar">
+      <div class="m-quickbar" aria-label="核心功能入口">
+        <button type="button" class="m-qchip hot" id="mQuickHot">
+          <svg class="m-qico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 16c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 2.5-1.5 3-2"></path>
+            <path d="M3 10.5c2.5-2.5 5-2.5 7.5 0s5 2.5 7.5 0 2.5-1.5 3-2"></path>
+          </svg>
+          <span>今日热榜</span>
+        </button>
+        <button type="button" class="m-qchip debate" id="mQuickDebate">
+          <svg class="m-qico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 7.5A2.5 2.5 0 016.5 5h5A2.5 2.5 0 0114 7.5v4A2.5 2.5 0 0111.5 14H8l-3 2.5V14A2.5 2.5 0 014 11.5z"></path>
+            <path d="M14 9h3.5A2.5 2.5 0 0120 11.5v4a2.5 2.5 0 01-2.5 2.5H16l3 2.5V18"></path>
+          </svg>
+          <span>双席辩论</span>
+        </button>
+        <button type="button" class="m-qchip opinion" id="mQuickOpinion">
+          <span class="m-op-beacon" aria-hidden="true"></span>
+          <span class="m-mini-dots" id="mQuickOpDots" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>观点</span>
+          <span class="m-op-sep" id="mQuickOpSep" hidden>·</span>
+          <span id="mQuickOpText"></span>
+        </button>
+      </div>
       <div class="quote-bar" id="quoteBar">
         <div class="quote-copy">
           <div class="quote-who" id="quoteWho">引用 刘看山</div>
@@ -885,7 +923,7 @@
             <div class="hot-list" id="hotList"></div>
             <div class="hot-foot">
               <span>下滑收起 · 点一条让看山陪你聊</span>
-              <button class="hot-refresh" id="hotRefresh" type="button">换一批</button>
+              <button class="hot-refresh" id="hotRefresh" type="button">换一批 ↻</button>
             </div>
             <div class="hot-paw left"></div>
             <div class="hot-paw right"></div>
@@ -920,11 +958,82 @@
         </div>
       </div>
     </div>
+    <!-- 左侧思考档案抽屉 -->
+    <div class="m-drawer-mask" id="mDrawerMask"></div>
+    <aside class="m-drawer" id="mDrawer" aria-hidden="true" aria-label="思考档案">
+      <div class="m-dr-head">
+        <div class="m-dr-title">思考档案</div>
+        <button type="button" class="m-dr-new" id="mDrawerNew">＋ 新话题</button>
+      </div>
+      <button type="button" class="m-dr-search" id="mDrawerSearch">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><line x1="20" y1="20" x2="15.8" y2="15.8"></line></svg>
+        <span>搜索你说过的话、热榜或观点…</span>
+      </button>
+      <div class="m-dr-list" id="mDrawerList">
+        <div class="m-dr-empty">正在整理你读过的争论…</div>
+      </div>
+      <div class="m-dr-foot">
+        <span id="mDrawerStat">思考档案</span>
+        <span>按最近活跃</span>
+      </div>
+    </aside>
+
+    <!-- 底部观点成形稿纸抽屉 -->
+    <div class="m-op-mask" id="mOpMask"></div>
+    <section class="m-op-sheet" id="mOpSheet" role="dialog" aria-modal="true" aria-label="观点成形" aria-hidden="true">
+      <div class="m-op-grab"></div>
+      <div class="m-op-top">
+        <div class="m-op-h">
+          <b>观点</b>
+          <div class="m-op-seg">
+            <button type="button" class="m-op-tab on" id="mOpTabNow">当前</button>
+            <button type="button" class="m-op-tab" id="mOpTabHist">历史<em id="mOpHistCnt">0</em></button>
+          </div>
+          <button type="button" class="m-op-plus" id="mOpPlus" aria-label="新建观点">＋</button>
+          <button type="button" class="m-op-x" id="mOpClose" aria-label="关闭">×</button>
+        </div>
+        <div class="m-op-prog">
+          <div class="m-op-bars" id="mOpBars" aria-hidden="true"><i></i><i></i><i></i></div>
+          <span class="m-op-st" id="mOpStatus">这一轮</span>
+        </div>
+      </div>
+      <div class="m-op-stage" id="mOpStage"></div>
+      <div class="m-op-bar" id="mOpBar" hidden>
+        <span class="m-op-cnt" id="mOpCnt"></span>
+        <div class="m-op-btns" id="mOpBtnsView">
+          <button type="button" class="m-op-btn danger" id="mOpDel" data-act="delete" hidden>删除</button>
+          <button type="button" class="m-op-btn" data-act="copy">复制</button>
+          <button type="button" class="m-op-btn" data-act="edit">编辑</button>
+          <button type="button" class="m-op-btn pri" data-act="share">生成分享卡</button>
+        </div>
+        <div class="m-op-btns" id="mOpBtnsEdit" hidden>
+          <button type="button" class="m-op-btn" id="mOpCancel">取消</button>
+          <button type="button" class="m-op-btn pri" id="mOpSave">保存</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 手机端页内右侧滑入个人主页抽屉（不跳页、支持右滑返回画像） -->
+    <div class="m-me-mask" id="mMeMask"></div>
+    <aside class="m-me-drawer" id="mMeDrawer" role="dialog" aria-modal="true" aria-label="个人主页" aria-hidden="true">
+      <div class="m-me-head">
+        <button type="button" class="m-me-back" id="mMeBack" title="返回我的画像">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          <span>返回画像</span>
+        </button>
+        <div class="m-me-title">个人主页</div>
+        <button type="button" class="m-me-close" id="mMeClose" aria-label="关闭个人主页">×</button>
+      </div>
+      <div class="m-me-edge" id="mMeEdge" aria-hidden="true"></div>
+      <iframe class="m-me-frame" id="mMeFrame" title="观潮个人主页"></iframe>
+    </aside>
   </div>
 
-  <script src="kanshan-pet-v5.js?v=20261129guangchao1"></script>
-  <script src="story-reader.js?v=20261129guangchao1"></script>
-  <script src="hot-scroll.js?v=20261129guangchao1"></script>
+  <script src="m-shell.js?v=20261202m2"></script>
+  <script src="m-debate.js?v=20261202m1"></script>
+  <script src="kanshan-pet-v5.js?v=20261202m1"></script>
+  <script src="story-reader.js?v=20261201m1"></script>
+  <script src="hot-scroll.js?v=20261202m1"></script>
   <script>
     window.TZ_PROFILE_HOME = (window.TZ_BASE || '') + '/m/me';
   </script>
@@ -1059,12 +1168,21 @@
           e.preventDefault(); e.stopPropagation(); suppressClick = false;
         }, true);
       }
+      if (mask) mask.addEventListener('click', close);
+      if (stage) {
+        stage.addEventListener('click', function (e) {
+          if (e.target === stage || !e.target.closest('.pc-portrait-scene')) close();
+        });
+      }
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && el.classList.contains('open')) close();
+      });
       window.TZMProfile = { open: open, close: close };
     })();
   </script>
   <script src="vendor/katex/katex.min.js"></script>
   <script src="onboard.js?v=20261129guangchao1"></script>
-  <script src="chat.js?v=20261129guangchao1"></script>
+  <script src="chat.js?v=20261202m2"></script>
 </body>
 </html>
 

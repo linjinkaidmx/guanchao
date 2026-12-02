@@ -20,11 +20,14 @@
   var veil = root.querySelector('.hot-veil')
 
   var state = {
-    items: [],
+    pool: [],
+    batch: 0,
+    pageSize: 10,
     loaded: false,
     loading: false,
     open: false,
-    fetchedAt: ''
+    fetchedAt: '',
+    stale: false
   }
 
   function esc(value) {
@@ -46,26 +49,30 @@
     metaEl.textContent = '正在取今天的实时热榜…'
   }
 
-  function render(data) {
-    state.items = data && data.items ? data.items : []
-    state.fetchedAt = (data && data.fetched_at) || ''
-    state.loaded = true
-
-    var ov = (data && data.overview) || {}
-    metaEl.textContent = (data && data.stale ? '上次更新 ' : '更新于 ') +
-      (state.fetchedAt || '刚刚') + (ov.text ? ' · ' + shortText(ov.text, 28) : '')
-
+  function renderBatch() {
+    var total = state.pool.length
     listEl.innerHTML = ''
-    if (!state.items.length) {
+    if (!total) {
       listEl.innerHTML = '<div class="hot-empty">榜单暂时没取到。<br>点右下角“换一批”再试试。</div>'
       return
     }
+    var pages = Math.max(1, Math.ceil(total / state.pageSize))
+    state.batch = ((state.batch % pages) + pages) % pages
+    var start = state.batch * state.pageSize
+    var slice = state.pool.slice(start, start + state.pageSize)
+    var batchTag = pages > 1 ? ' · 第 ' + (state.batch + 1) + '/' + pages + ' 批（共 ' + total + ' 条）' : ''
+    metaEl.textContent = (state.stale ? '上次整理 ' : '整理于 ') + (state.fetchedAt || '刚刚') + batchTag
 
-    state.items.forEach(function (item, index) {
+    var current = ''
+    try { current = decodeURIComponent(new URLSearchParams(location.search).get('hot_title') || '') } catch (e) {}
+
+    slice.forEach(function (item, index) {
       var row = document.createElement('button')
       row.type = 'button'
-      row.className = 'hot-row'
-      var rank = Number(item.rank || index + 1)
+      var isCur = !!(current && item.title === current)
+      row.className = 'hot-row' + (isCur ? ' is-current' : '')
+      var rank = Number(item.rank || (start + index + 1))
+      var tagText = isCur ? '正在聊' : (item.thought ? '思辨热议' : '知乎热榜')
       row.innerHTML =
         '<span class="hot-rank ' + (rank <= 3 ? 'top' : '') + '">' +
           (rank < 10 ? '0' + rank : String(rank)) +
@@ -75,20 +82,31 @@
           (item.summary ? '<span class="hot-row-sum">' + esc(item.summary) + '</span>' : '') +
           '<span class="hot-row-meta">' +
             (item.heat_text ? '<span class="hot-heat">' + esc(item.heat_text) + '</span>' : '') +
-            '<span>点开让看山陪你聊</span>' +
+            '<span class="hot-tag">' + esc(tagText) + '</span>' +
           '</span>' +
         '</span>' +
         '<span class="hot-arrow">›</span>'
       row.addEventListener('click', function () { openItem(item) })
       listEl.appendChild(row)
     })
+    listEl.scrollTop = 0
+  }
+
+  function render(data) {
+    var board = (data && data.board && data.board.length) ? data.board : ((data && data.thought) || (data && data.items) || [])
+    state.pool = board.slice()
+    state.batch = 0
+    state.fetchedAt = (data && data.fetched_at) || ''
+    state.stale = !!(data && data.stale)
+    state.loaded = true
+    renderBatch()
   }
 
   function fetchHot(force) {
     if (state.loading) return Promise.resolve()
     state.loading = true
     if (!state.loaded) skeleton()
-    return fetch(API + '/api/hot?period=live&limit=50' + (force ? '&force=1' : ''))
+    return fetch(API + '/api/hot?period=live&limit=30' + (force ? '&force=1' : ''))
       .then(function (r) { return r.json() })
       .then(function (data) {
         if (!data || !data.ok) throw new Error('bad hot data')
@@ -102,6 +120,16 @@
         }
       })
       .then(function () { state.loading = false })
+  }
+
+  function nextBatch() {
+    var pages = Math.ceil(state.pool.length / state.pageSize)
+    if (pages > 1 && state.batch + 1 < pages) {
+      state.batch += 1
+      renderBatch()
+      return
+    }
+    fetchHot(true)
   }
 
   function openItem(item) {
@@ -255,17 +283,11 @@
     suppressSwipeClick = false
   }
 
-  // 右侧刘看山是唯一入口：宠物先派发可取消事件，这里接管为热榜。
-  document.addEventListener('kanshan:pet-tap', function (e) {
-    if (window.innerWidth > 720) return
-    if (!window.TZHotScroll) return
-    e.preventDefault()
-    open()
-  })
+  // 手机端今日热榜已由底部轻书签条承载；右侧小看山保留纯陪伴互动，不再劫持为热榜。
 
   if (veil) veil.addEventListener('click', function () { close() })
   if (closeBtn) closeBtn.addEventListener('click', function () { close() })
-  if (refreshBtn) refreshBtn.addEventListener('click', function () { fetchHot(true) })
+  if (refreshBtn) refreshBtn.addEventListener('click', function () { nextBatch() })
   if (paper) {
     paper.addEventListener('pointerdown', onSwipeDown)
     paper.addEventListener('pointermove', onSwipeMove)
@@ -284,5 +306,11 @@
 
   // 先把完整榜单取回来，点开时直接展开。
   fetchHot(false)
-  window.TZHotScroll = { open: open, close: close, refresh: function () { return fetchHot(true) } }
+  window.TZHotScroll = {
+    open: open,
+    close: close,
+    refresh: function () { return fetchHot(true) },
+    nextBatch: nextBatch,
+    getPool: function () { return state.pool.slice() }
+  }
 })()

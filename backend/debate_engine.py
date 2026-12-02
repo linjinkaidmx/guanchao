@@ -9,8 +9,8 @@ debate-side / debate-judge 两个 Skill 从未被任何代码读取。
 的辩手按扮演角色轮流发言，法官校验后再进入下一轮。
 
 角色映射（前端舞台只有三种角色，见静态 normalizeActs）
-    life        = 左席（生活派，看具体人的代价）
-    structure   = 右席（结构派，看前提、规则、证据）
+    life        = 左席（温言，看具体人的代价）
+    structure   = 右席（执尺，看前提、规则、证据）
     host        = 法官（刘看山）
 
 前端硬约束
@@ -23,7 +23,9 @@ debate-side / debate-judge 两个 Skill 从未被任何代码读取。
 """
 import json
 import logging
+import os
 import re
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -36,7 +38,7 @@ _MAX_LINES_PER_ACT = 10
 _MAX_CHARS = 100
 _MAX_RECORD = 8            # 公开交锋记录只带最近 8 条，控制上下文长度
 _SIDES = ("life", "structure")
-_SIDE_CN = {"life": "生活派", "structure": "结构派"}
+_SIDE_CN = {"life": "温言", "structure": "执尺"}
 _ACT_TITLE = (
     "一、立论：各自把话立住",
     "二、驳论：抓对方最弱的一步",
@@ -92,6 +94,7 @@ class _Debate:
         self.record = []                       # 公开交锋记录 [(角色名, 文本)]
         self.case = {s: {"claims": [], "concessions": [], "handoff": {}} for s in _SIDES}
         self.meta = {"clash": "", "concession": "", "unresolved": ""}
+        self.summary = {}
 
     # ------------------------------------------------------------ 基础
     def _evidence(self, summary):
@@ -135,14 +138,14 @@ class _Debate:
     # ------------------------------------------------------------ 法官开场
     def judge_open(self):
         prompt = (
-            "你是本场双席思辨的法官。只做两件事：\n"
+            "你是本场双席思辨的法官。一个问题必然存在正反两方对立主张，你只做两件事：\n"
             "1. 从这条帖子里提炼唯一辩题；\n"
-            "2. 给左右两席分配不同的举证责任（必须写出「必须回答什么」）。\n\n"
+            "2. 明确给出正方（温言）与反方（执尺）针锋相对的核心主张，并分配各自的举证责任。\n\n"
             "讨论对象：%s\n%s\n\n"
-            '只输出 JSON：{"motion":"唯一辩题，一句话","left":{"burden":"左席要证明什么",'
-            '"must_answer":"左席必须回答什么"},"right":{"burden":"右席要证明什么",'
-            '"must_answer":"右席必须回答什么"}}\n'
-            "要求：辩题两边都有可辩护的立足点，不做成「支持好人/反对坏人」的道德题。"
+            '只输出 JSON：{"motion":"唯一辩题，一句话",'
+            '"left":{"claim":"正方温言核心主张，14到26字，立场鲜明","burden":"温言要证明什么","must_answer":"温言必须回答什么"},'
+            '"right":{"claim":"反方执尺核心主张，14到26字，与正方直接对立","burden":"执尺要证明什么","must_answer":"执尺必须回答什么"}}\n'
+            "要求：两方主张必须构成清晰的正反对立、各自都有可辩护的立足点，不做成「支持好人/反对坏人」的道德题。"
             % (self.topic, self.evidence)
         )
         data = self._json(self.judge_skill, prompt, timeout=25)
@@ -157,6 +160,7 @@ class _Debate:
             if not isinstance(raw, dict):
                 continue
             self.burden[side] = {
+                "claim": _clean(raw.get("claim"), 36),
                 "burden": _clean(raw.get("burden"), 60),
                 "must_answer": _clean(raw.get("must_answer"), 60),
             }
@@ -257,9 +261,22 @@ class _Debate:
     def _host_open(self):
         if self.record:
             return ""
-        return _clean(
-            "本场辩题：%s。生活派先看具体人的时间、钱和退路，结构派先看前提、规则和证据；"
-            "两边只用这条帖子，不补外部事实。" % self.motion)
+        left_claim = _clean(
+            (self.burden.get("life") or {}).get("claim")
+            or (self.burden.get("life") or {}).get("burden"),
+            36,
+        ).rstrip("。；，、")
+        right_claim = _clean(
+            (self.burden.get("structure") or {}).get("claim")
+            or (self.burden.get("structure") or {}).get("burden"),
+            36,
+        ).rstrip("。；，、")
+        if left_claim and right_claim:
+            return _clean(
+                "正方「温言」主张：%s；反方「执尺」主张：%s。" % (left_claim, right_claim),
+                100,
+            )
+        return "正方「温言」主张先护住具体人的眼前处境；反方「执尺」主张先守住长期可复制的规则边界。"
 
     # ------------------------------------------------------------ 第 2 幕：驳论
     def act_refute(self):
@@ -342,10 +359,18 @@ class _Debate:
             "第一条：回到真正争点，不重复辩题字面，指出这场实际争的是哪个前提、代价或边界；\n"
             "第二条：两边各自让我们看见了什么，各自没算进去什么；\n"
             "第三条：两边共同没回答的问题，并给出「在什么条件下哪一边更成立」，但不宣布胜负。\n\n"
+            "另外输出一个 summary 对象，给前端收束卡用：\n"
+            "consensus 写两边共同承认的一句（30 到 60 字，不写「双方都有道理」）；\n"
+            "clash 写真正的分歧（30 到 60 字，必须具体）；\n"
+            "unresolved 写两边都没回答的一个问题（30 到 60 字，以问号结尾）。\n\n"
             "辩题：%s\n证据池：\n%s\n\n本场交锋：\n%s\n\n"
             "不出现「赢/输/胜负/比分/最佳」；不替任何一方补它没说过的新论点。\n"
             % (self.motion, self.evidence, self._record_block())
-            + _JSON_HINT
+            + _JSON_HINT.replace(
+                '"messages":[{"beat":"定义","text":"给观众看的一条短消息"}]',
+                '"messages":[{"beat":"收束","text":"给观众看的一条短消息"}],'
+                '"summary":{"consensus":"两边共同承认的一句","clash":"真正的分歧","unresolved":"还没回答的问题？"}',
+            )
         )
         data = self._json(self.judge_skill, prompt, timeout=30)
         if not data:
@@ -363,6 +388,17 @@ class _Debate:
             return []
         if any(re.search(r"(赢|输|胜负|比分|最佳辩手)", t) for t in texts):
             return []
+        raw_summary = data.get("summary")
+        if isinstance(raw_summary, dict):
+            consensus = _clean(raw_summary.get("consensus"), 80)
+            clash = _clean(raw_summary.get("clash"), 80)
+            unresolved = _clean(raw_summary.get("unresolved"), 80)
+            if consensus and clash and unresolved:
+                self.summary = {
+                    "consensus": consensus,
+                    "clash": clash,
+                    "unresolved": unresolved,
+                }
         return texts
 
     def _judge_bridge(self, point):
@@ -416,6 +452,7 @@ class _Debate:
             "duration": 240,
             "source": "engine",
             "motion": self.motion,
+            "summary": self.summary or {},
             "host": flat[0]["text"] if flat else "",
             "life": next((x["text"] for x in flat if x["role"] == "life"), ""),
             "structure": next((x["text"] for x in flat if x["role"] == "structure"), ""),
@@ -432,3 +469,249 @@ def build_debate(post, summary="", url="", budget=45):
     except Exception:
         log.exception("build_debate crashed")
         return None
+
+
+# ------------------------------------------------------------ 热榜剧本缓存与后台预热
+_CACHE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_debate_cache.json")
+_CACHE_TTL = 6 * 3600       # 单条剧本缓存 6 小时，与思辨热榜刷新节奏对齐
+_CACHE_MAX = 40             # 最多保留 40 条热议题，防止缓存文件膨胀
+_cache_lock = threading.Lock()
+_cache_mem = {}
+_cache_loaded = False
+
+_inflight_lock = threading.Lock()
+_inflight = {}
+
+_prewarm_lock = threading.Lock()
+_prewarm_started = False
+_prewarm_state = {"running": False, "last_at": 0.0, "warmed": 0, "topics": []}
+
+
+def _topic_key(topic):
+    s = re.sub(r"[\s「」『』《》“”‘’\"'，,。！？?!：:；;、…\.—\-]+", "", str(topic or "")).lower()
+    return s[:48]
+
+
+def _load_cache_locked():
+    global _cache_loaded, _cache_mem
+    if _cache_loaded:
+        return
+    _cache_loaded = True
+    try:
+        if not os.path.isfile(_CACHE_PATH):
+            return
+        with open(_CACHE_PATH, "r", encoding="utf-8") as f:
+            raw = json.load(f)
+        if not isinstance(raw, dict):
+            return
+        now = time.time()
+        clean_map = {}
+        for k, v in raw.items():
+            if not isinstance(v, dict):
+                continue
+            ts = float(v.get("ts") or 0)
+            data = v.get("data")
+            if ts > 0 and (now - ts) < _CACHE_TTL and isinstance(data, dict) and data.get("acts"):
+                clean_map[str(k)] = {"ts": ts, "topic": str(v.get("topic") or "")[:100], "data": data}
+        _cache_mem = clean_map
+    except Exception:
+        log.exception("load debate cache failed")
+
+
+def _save_cache_locked():
+    try:
+        tmp = _CACHE_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(_cache_mem, f, ensure_ascii=False)
+        os.replace(tmp, _CACHE_PATH)
+    except Exception:
+        log.exception("save debate cache failed")
+
+
+def get_cached_debate(topic):
+    """命中 6 小时内有效缓存时立刻返回剧本副本（附 cached=True），未命中返回 None。"""
+    key = _topic_key(topic)
+    if not key:
+        return None
+    now = time.time()
+    with _cache_lock:
+        _load_cache_locked()
+        entry = _cache_mem.get(key)
+        if not entry:
+            return None
+        age = now - float(entry.get("ts") or 0)
+        if age >= _CACHE_TTL:
+            _cache_mem.pop(key, None)
+            return None
+        data = entry.get("data")
+        if not isinstance(data, dict) or not data.get("acts"):
+            return None
+        out = dict(data)
+        out["cached"] = True
+        out["cached_age_sec"] = int(max(0, age))
+        return out
+
+
+def put_cached_debate(topic, result):
+    """只缓存真实模型/双席引擎产出的有效剧本，不缓存降级兜底稿。"""
+    key = _topic_key(topic)
+    if not key or not isinstance(result, dict):
+        return False
+    if not result.get("ok") or not result.get("acts"):
+        return False
+    if result.get("source") not in ("engine", "model"):
+        return False
+    payload = {k: v for k, v in result.items() if k not in ("cached", "cached_age_sec")}
+    with _cache_lock:
+        _load_cache_locked()
+        _cache_mem[key] = {"ts": time.time(), "topic": str(topic or "")[:100], "data": payload}
+        if len(_cache_mem) > _CACHE_MAX:
+            oldest = sorted(_cache_mem.items(), key=lambda kv: float(kv[1].get("ts") or 0))
+            for old_k, _ in oldest[:len(_cache_mem) - _CACHE_MAX]:
+                _cache_mem.pop(old_k, None)
+        _save_cache_locked()
+    return True
+
+
+def build_debate_cached(post, summary="", url="", budget=48, use_cache=True):
+    """带缓存 + 同题单飞合流的双席辩论构建入口。"""
+    topic = (post or {}).get("title") or summary or ""
+    if use_cache:
+        hit = get_cached_debate(topic)
+        if hit:
+            return hit
+
+    key = _topic_key(topic)
+    wait_ev = None
+    own_ev = None
+    if key and use_cache:
+        with _inflight_lock:
+            existing = _inflight.get(key)
+            if existing is not None:
+                wait_ev = existing
+            else:
+                own_ev = threading.Event()
+                _inflight[key] = own_ev
+
+    if wait_ev is not None:
+        wait_ev.wait(timeout=min(max(15, int(budget)), 45))
+        hit = get_cached_debate(topic)
+        if hit:
+            return hit
+
+    try:
+        res = build_debate(post, summary=summary, url=url, budget=budget)
+        if res and res.get("acts"):
+            put_cached_debate(topic, res)
+        return res
+    finally:
+        if own_ev is not None and key:
+            with _inflight_lock:
+                if _inflight.get(key) is own_ev:
+                    _inflight.pop(key, None)
+            own_ev.set()
+
+
+def prewarm_hot_debates(items, top_n=5, budget=48):
+    """顺序预热热榜前 top_n 条议题的双席剧本，已缓存且未过期的条目自动跳过。"""
+    if getattr(service, "MOCK", False):
+        return 0
+    cand = []
+    seen = set()
+    for it in (items or []):
+        if not isinstance(it, dict):
+            continue
+        title = _clean(it.get("title") or "", 100)
+        key = _topic_key(title)
+        if not title or not key or key in seen:
+            continue
+        seen.add(key)
+        cand.append({
+            "title": title,
+            "summary": _clean(it.get("summary") or "", 700),
+            "url": str(it.get("url") or "")[:300],
+        })
+        if len(cand) >= max(1, int(top_n)):
+            break
+
+    if not cand:
+        return 0
+
+    with _prewarm_lock:
+        if _prewarm_state["running"]:
+            return 0
+        _prewarm_state["running"] = True
+
+    warmed = 0
+    warmed_titles = []
+    try:
+        for item in cand:
+            if get_cached_debate(item["title"]):
+                warmed += 1
+                warmed_titles.append(item["title"][:32])
+                continue
+            log.info("debate prewarm start: %s", item["title"][:40])
+            res = build_debate_cached(
+                {"title": item["title"], "summary": item["summary"]},
+                summary=item["summary"],
+                url=item["url"],
+                budget=budget,
+                use_cache=True,
+            )
+            if res and res.get("acts"):
+                warmed += 1
+                warmed_titles.append(item["title"][:32])
+                log.info("debate prewarm ok: %s (%d lines)", item["title"][:40], res.get("total") or 0)
+            else:
+                log.warning("debate prewarm skipped/failed: %s", item["title"][:40])
+            time.sleep(1.5)
+    except Exception:
+        log.exception("debate prewarm loop failed")
+    finally:
+        with _prewarm_lock:
+            _prewarm_state["running"] = False
+            _prewarm_state["last_at"] = time.time()
+            _prewarm_state["warmed"] = warmed
+            _prewarm_state["topics"] = warmed_titles
+    return warmed
+
+
+def start_prewarm_scheduler(get_items_fn, top_n=5, initial_delay=6, interval_sec=1800):
+    """启动后台守护线程：服务启动后延迟预热热榜前 top_n 条，随后每 30 分钟补齐新榜。"""
+    global _prewarm_started
+    if getattr(service, "MOCK", False):
+        return False
+    with _prewarm_lock:
+        if _prewarm_started:
+            return False
+        _prewarm_started = True
+
+    def _worker():
+        time.sleep(max(1, int(initial_delay)))
+        while True:
+            try:
+                items = get_items_fn() or []
+                prewarm_hot_debates(items, top_n=top_n, budget=48)
+            except Exception:
+                log.exception("debate prewarm scheduler cycle failed")
+            time.sleep(max(120, int(interval_sec)))
+
+    t = threading.Thread(target=_worker, name="debate-prewarm", daemon=True)
+    t.start()
+    log.info("debate prewarm scheduler started (top_n=%d, initial_delay=%ds)", top_n, initial_delay)
+    return True
+
+
+def prewarm_status():
+    """供 /api/health 返回轻量级缓存健康度。"""
+    now = time.time()
+    with _cache_lock:
+        _load_cache_locked()
+        valid = [v.get("topic", "")[:28] for v in _cache_mem.values() if (now - float(v.get("ts") or 0)) < _CACHE_TTL]
+    with _prewarm_lock:
+        return {
+            "cached_count": len(valid),
+            "running": bool(_prewarm_state["running"]),
+            "last_at": int(_prewarm_state["last_at"]),
+            "topics": valid[:8],
+        }

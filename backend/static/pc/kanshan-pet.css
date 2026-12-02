@@ -261,7 +261,7 @@
   #tk-kanshan-pet.desktop{right:16px;}
   #tk-kanshan-pet.desktop.left{right:16px;}
 }
-/* 宽桌面：生活派在左、结构派在右，刘看山主持台居中 */
+/* 宽桌面：温言在左、执尺在右，刘看山主持台居中 */
 @media (max-width:720px){
   #tk-kanshan-pet .tk-pet-desk{display:none!important;}
 }

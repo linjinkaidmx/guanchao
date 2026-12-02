@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var BASE = window.TZ_BASE || (location.pathname.indexOf('/tongzhou') === 0 ? '/tongzhou' : '');
+  var BASE = window.TZ_BASE || (location.pathname.indexOf('/guanchao') === 0 ? '/guanchao' : '');
   var root = document.getElementById('storyReader');
   var stage = root && root.querySelector('.reader-stage');
   var phone = document.getElementById('readerPhone');
@@ -451,7 +451,15 @@
     try { if (window.PCRail && window.PCRail.close) window.PCRail.close() } catch (e) {}
     try { if (window.TZHotScroll && window.TZHotScroll.close) window.TZHotScroll.close(true) } catch (e) {}
     if (window.TZFocus && window.TZFocus.isOpen()) window.TZFocus.close();
-    if (opened && currentId === id && !force) return;
+    if (opened && currentId === id && !force) {
+      if (stage) { stage.style.transform = ''; stage.style.transition = ''; stage.style.opacity = ''; }
+      if (phone) phone.style.transition = '';
+      if (veil) veil.style.opacity = '';
+      root.classList.add('open');
+      root.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('reader-open');
+      return;
+    }
     commentMode = !!(opts && opts.comment);
     closeThink(true);
     currentId = id;
@@ -459,8 +467,7 @@
     loadSeq += 1;
     var seq = loadSeq;
 
-    if (stage) stage.style.transform = '';
-    if (stage) stage.style.transition = '';
+    if (stage) { stage.style.transform = ''; stage.style.transition = ''; stage.style.opacity = ''; }
     if (phone) phone.style.transition = '';
     if (veil) veil.style.opacity = '';
     root.classList.add('open');

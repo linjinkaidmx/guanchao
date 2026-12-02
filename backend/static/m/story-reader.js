@@ -5,6 +5,7 @@
 (function () {
   'use strict';
 
+  var BASE = window.TZ_BASE || (location.pathname.indexOf('/guanchao') === 0 ? '/guanchao' : '');
   var root = document.getElementById('storyReader');
   var stage = root && root.querySelector('.reader-stage');
   var phone = document.getElementById('readerPhone');
@@ -23,7 +24,30 @@
   var thinkBusy = false;
   var thinkDone = false;
   var currentId = '';
+  var currentPost = null;
+  var currentViews = [];
   var opened = false;
+  var HISTORY_KEY = 'tz_read_history_v1';
+
+  function rememberRead(id, p) {
+    try {
+      var item = {
+        id: Number(id),
+        title: String((p && p.title) || '').trim().slice(0, 180),
+        author: String((p && (p.source_author || p.author)) || '').trim().slice(0, 60),
+        tags: String((p && p.tags) || '').trim().slice(0, 90),
+        url: String((p && (p.url || p.source_url)) || '').trim(),
+        ts: Date.now()
+      };
+      if (!item.id || !item.title) return;
+      var old = [];
+      try { old = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]') || [] } catch (e) { old = [] }
+      var list = old.filter(function (x) { return x && Number(x.id) !== item.id });
+      list.unshift(item);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 30)));
+    } catch (e) {}
+  }
+  var commentMode = false;
   var loadSeq = 0;
   var drag = null;
   var suppressClick = false;
@@ -135,24 +159,25 @@
     var contentKind = String(p.content_kind || '');
     var isSummary = contentKind === 'summary' ||
       (!contentKind && (body.length < 300 || bodyClipped));
+    var label = String(p.source_kind || '') === 'comment' ? '社会评论' : '知乎';
     var note = body
       ? (isSummary
-          ? '<div class="reader-note">知乎这篇只返回了摘要（' + body.length +
-            ' 字），不是全文。完整内容请点底部「去知乎读原文」。</div>'
+          ? '<div class="reader-note">' + label + '这篇只返回了摘要（' + body.length +
+            ' 字），不是全文。完整内容请点底部「去原文」。</div>'
           : '<div class="reader-note full">站内全文（' + body.length +
-            ' 字），完整原文见底部「去知乎读原文」。</div>')
+            ' 字），完整原文见底部「去原文」。</div>')
       : '';
 
     scroll.innerHTML =
       '<div class="reader-title">' + rich(title) + '</div>' +
       '<div class="reader-byline"><div class="reader-avatar">' + avatar + '</div>' +
         '<div><div class="reader-name">' + esc(p.source_author || '知乎用户') + '</div>' +
-        '<div class="reader-sub">' + esc(p.tags || '知乎 · 帖子') + '</div></div></div>' +
+        '<div class="reader-sub">' + esc(p.tags || (label + ' · 帖子')) + '</div></div></div>' +
       (stats.length ? '<div class="reader-stats">' + stats.map(function (s) { return '<span>' + esc(s) + '</span>'; }).join('') + '</div>' : '') +
       note +
       '<div class="reader-body">' + paras + '</div>' +
       '<div class="reader-divider"></div>' +
-      '<div class="reader-cm-title">热评 <span>来自知乎</span></div>' +
+      '<div class="reader-cm-title">热评 <span>来自' + esc(label) + '</span></div>' +
       commentsHtml(p.comments);
 
     if (authorEl) authorEl.textContent = p.source_author || '站内试读';
@@ -163,16 +188,139 @@
       '和看山聊聊</button>';
   }
 
+  function startDebateFromPost() {
+    if (!currentPost || !window.TZDebate || !window.TZDebate.start) return;
+    var a = currentPost.comment_analysis || {};
+    var title = String(currentPost.title || '这条帖子').replace(/\s*[-—|]\s*知乎.*$/, '').trim();
+    window.TZDebate.start({
+      title: title,
+      summary: String(a.summary || currentPost.summary || currentPost.content || '').trim().slice(0, 700),
+      url: String(currentPost.source_url || currentPost.url || '').trim(),
+      postId: Number(currentPost.id || currentId || 0),
+      views: (currentViews || []).map(function (s) {
+        return {
+          label: String(s.label || '').trim(),
+          one_line: String(s.one_line || '').trim(),
+          count: Number(s.count || 0),
+          comments: (s.comments || []).slice(0, 3).map(function (c) {
+            return String(c.text || '').trim();
+          })
+        };
+      })
+    });
+  }
+
+  function renderCommentView(p) {
+    if (!scroll) return;
+    var a = p.comment_analysis || {};
+    var views = (a.views || a.stances || []).slice(0, 4);
+    currentViews = views;
+    var title = String(p.title || '这条帖子').replace(/\s*[-—|]\s*知乎.*$/, '').trim();
+    var body = String(p.content || p.summary || '').trim();
+    var paras = body
+      ? body.split(/\n+/).filter(function (x) { return x.trim(); })
+          .map(function (x) { return '<p>' + rich(x.trim()) + '</p>'; }).join('')
+      : '<p class="reader-empty">原帖正文没抓到，点底部去知乎看原文。</p>';
+
+    var groups = views.map(function (s, idx) {
+      var qs = (s.comments || []).map(function (c) {
+        return '<div class="cr-quote"><span>“</span>' + rich(c.text || '') + '<span>”</span></div>';
+      }).join('');
+      return '<div class="cr-stance" data-side="' + esc(s.id || idx) + '">' +
+        '<div class="cr-stance-head"><span class="cr-idx">' + String(idx + 1).padStart(2, '0') + '</span>' +
+          '<div><b>' + esc(s.label || '一种说法') + '</b>' +
+            '<span class="cr-count">' + Number(s.count || 0) + ' 条相近评论</span></div></div>' +
+        '<div class="cr-oneline">' + rich(s.one_line || '') + '</div>' +
+        qs +
+      '</div>';
+    }).join('');
+
+    var cta = '<div class="cr-cta-wrap">' +
+      '<button class="cr-talk" type="button">和看山聊聊</button>' +
+      '<button class="cr-close" type="button">先不聊，收起</button></div>';
+    var debateEntry = views.length >= 2
+      ? '<div class="cr-debate-entry"><span>两边都有人，别只停在吵架。</span>' +
+        '<button class="cr-debate" type="button">让两边坐下来说</button></div>'
+      : '';
+
+    scroll.innerHTML =
+      '<div class="cr-kicker">评论区 · 看山整理</div>' +
+      '<div class="cr-title">' + rich(title) + '</div>' +
+      '<div class="cr-meta">' + (a.comment_total ? (Number(a.comment_total).toLocaleString() + ' 条评论里，') : '') +
+        '先看 ' + Number(a.sample_n || 0) + ' 条有代表性的</div>' +
+      '<div class="cr-tabs">' +
+        '<button class="cr-tab on" data-cr-tab="summary" type="button">看山总结</button>' +
+        '<button class="cr-tab" data-cr-tab="original" type="button">原帖</button>' +
+      '</div>' +
+      '<div class="cr-pane" data-cr-pane="summary">' +
+        '<div class="cr-sum">' + rich(a.summary || p.summary || '') + '</div>' +
+        '<div class="cr-focus"><span>他们在争</span>' + rich(a.focus || '') + '</div>' +
+        '<div class="cr-section-label">' +
+          (views.length === 1 ? '评论区主要只有 1 面' : '评论区大概分成 ' + views.length + ' 方') +
+        '</div>' +
+        groups +
+        (a.essence ? '<div class="cr-essence"><b>再往里一层</b>' + rich(a.essence) + '</div>' : '') +
+        (a.boundary ? '<div class="cr-boundary">' + rich(a.boundary) + '</div>' : '') +
+        debateEntry +
+        cta +
+      '</div>' +
+      '<div class="cr-pane" data-cr-pane="original" style="display:none">' +
+        '<div class="cr-orig">' + paras + '</div>' +
+        '<div class="cr-orig-note">原帖全文以知乎为准。</div>' +
+        cta +
+      '</div>';
+    if (authorEl) authorEl.textContent = '评论区 · 看山整理';
+    setLinks(p.source_url || '#');
+    scroll.scrollTop = 0;
+  }
+
+  function bindCommentUi() {
+    if (!scroll) return;
+    Array.prototype.forEach.call(scroll.querySelectorAll('[data-cr-tab]'), function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var tab = btn.getAttribute('data-cr-tab');
+        Array.prototype.forEach.call(scroll.querySelectorAll('[data-cr-tab]'), function (b) {
+          b.classList.toggle('on', b === btn);
+        });
+        Array.prototype.forEach.call(scroll.querySelectorAll('[data-cr-pane]'), function (pane) {
+          pane.style.display = pane.getAttribute('data-cr-pane') === tab ? '' : 'none';
+        });
+        scroll.scrollTop = 0;
+      });
+    });
+    Array.prototype.forEach.call(scroll.querySelectorAll('.cr-talk'), function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        openChat();
+      });
+    });
+    Array.prototype.forEach.call(scroll.querySelectorAll('.cr-debate'), function (btn) {
+      btn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        startDebateFromPost();
+      });
+    });
+    Array.prototype.forEach.call(scroll.querySelectorAll('.cr-close'), function (btn) {
+      btn.addEventListener('click', function (e) { e.stopPropagation(); close(); });
+    });
+  }
+
   function openChat() {
     if (!currentId) return;
     var pid = currentId;
+    if (window.TZChat && window.TZChat.startPostTalk) {
+      close();
+      window.TZChat.startPostTalk(pid);
+      return;
+    }
     if (window.TZChat && window.TZChat.postChat) {
       close();
       window.TZChat.postChat(pid);
       return;
     }
-    var baseUrl = window.TZ_BASE || ''; var home = location.pathname.indexOf('/pc') >= 0 ? baseUrl + '/pc/' : baseUrl + '/m/';
-    location.href = home + '?post_chat=' + encodeURIComponent(pid);
+    var baseUrl = BASE || ''; var home = window.TZ_HOME || (location.pathname.indexOf('/pc') >= 0 ? baseUrl + '/pc/' : baseUrl + '/m/');
+    location.href = home + '?post_talk=' + encodeURIComponent(pid);
   }
 
   function thinkToken() {
@@ -245,7 +393,7 @@
     thinkScroll.innerHTML = thinkMsg('assistant', '看完这篇帖子，你有什么感想或者感受？');
     thinkBottom();
     setThinkBusy(true);
-    fetch((window.TZ_BASE||'') + '/api/thinking/start', {
+    fetch((BASE || '') + '/api/thinking/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ token: token, post_id: Number(currentId) })
@@ -267,7 +415,7 @@
     thinkInput.value = '';
     setThinkBusy(true);
     thinkBottom();
-    fetch((window.TZ_BASE||'') + '/api/thinking/turn', {
+    fetch((BASE || '') + '/api/thinking/turn', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ token: thinkToken(), session_id: Number(thinkSession), text: text })
@@ -291,25 +439,35 @@
   function finishThink() {
     if (!thinkSession) { closeThink(); return; }
     if (thinkDone) { closeThink(); return; }
-    fetch((window.TZ_BASE||'') + '/api/thinking/end', {
+    fetch((BASE || '') + '/api/thinking/end', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
       body: JSON.stringify({ token: thinkToken(), session_id: Number(thinkSession) })
     }).catch(function () {}).then(function () { closeThink(); });
   }
 
-  function open(id, force) {
+  function open(id, force, opts) {
     if (!root || !id) return;
+    try { if (window.PCRail && window.PCRail.close) window.PCRail.close() } catch (e) {}
+    try { if (window.TZHotScroll && window.TZHotScroll.close) window.TZHotScroll.close(true) } catch (e) {}
     if (window.TZFocus && window.TZFocus.isOpen()) window.TZFocus.close();
-    if (opened && currentId === id && !force) return;
+    if (opened && currentId === id && !force) {
+      if (stage) { stage.style.transform = ''; stage.style.transition = ''; stage.style.opacity = ''; }
+      if (phone) phone.style.transition = '';
+      if (veil) veil.style.opacity = '';
+      root.classList.add('open');
+      root.setAttribute('aria-hidden', 'false');
+      document.body.classList.add('reader-open');
+      return;
+    }
+    commentMode = !!(opts && opts.comment);
     closeThink(true);
     currentId = id;
     opened = true;
     loadSeq += 1;
     var seq = loadSeq;
 
-    if (stage) stage.style.transform = '';
-    if (stage) stage.style.transition = '';
+    if (stage) { stage.style.transform = ''; stage.style.transition = ''; stage.style.opacity = ''; }
     if (phone) phone.style.transition = '';
     if (veil) veil.style.opacity = '';
     root.classList.add('open');
@@ -325,14 +483,21 @@
     var timer = setTimeout(function () {
       if (ctrl) ctrl.abort();
     }, 8000);
-    fetch((window.TZ_BASE||'') + '/api/story/' + encodeURIComponent(id), ctrl ? { signal: ctrl.signal } : {})
+    fetch((BASE || '') + '/api/story/' + encodeURIComponent(id), ctrl ? { signal: ctrl.signal } : {})
       .then(function (r) { return r.json(); })
       .then(function (d) {
         clearTimeout(timer);
         if (!opened || seq !== loadSeq) return;
         var p = (d && d.post) || d;
         if (!p || (!p.title && !p.content)) throw new Error('empty');
-        render(p);
+        currentPost = p;
+        rememberRead(currentId, p);
+        if (commentMode && p.comment_analysis) {
+          renderCommentView(p);
+          bindCommentUi();
+        } else {
+          render(p);
+        }
       })
       .catch(function () {
         clearTimeout(timer);
@@ -344,6 +509,7 @@
   function close() {
     if (!root || !opened) return;
     opened = false;
+    commentMode = false;
     loadSeq += 1;
     if (stage) stage.style.transform = '';
     if (stage) stage.style.transition = '';
@@ -480,7 +646,11 @@
 
   window.TZStoryReader = {
     open: open,
+    openComment: function (id) { open(id, true, { comment: true }); },
     close: close,
     isOpen: function () { return opened; }
   };
 })();
+
+
+

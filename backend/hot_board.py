@@ -187,14 +187,42 @@ def _thought_items(limit: int = 10) -> list[dict]:
     return out
 
 
-def _board(thought: list[dict], items: list[dict], n: int = 10) -> list[dict]:
-    """只排思辨题，不混纯资讯。有对应热搜的按它的真实热度，没有的按判分。"""
+def _board(thought: list[dict], items: list[dict], n: int = 30) -> list[dict]:
+    """思辨题优先，后续补充知乎实时热榜条目，支撑前端「换一批」轮换浏览。"""
     ranked = sorted(thought, key=lambda x: (-(x.get("hot_score") or 0), -(x.get("score") or 0)))
     rows = []
-    for i, it in enumerate(ranked[:n]):
+    seen = set()
+    for it in ranked:
+        if len(rows) >= n:
+            break
+        key = _clean(it.get("title") or "").lower()
+        if not key or key in seen:
+            continue
+        seen.add(key)
         row = dict(it)
-        row["rank"] = i + 1
+        row["rank"] = len(rows) + 1
         rows.append(row)
+    for it in (items or []):
+        if len(rows) >= n:
+            break
+        key = _clean(it.get("title") or "").lower()
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        rows.append({
+            "rank": len(rows) + 1,
+            "title": it.get("title") or "",
+            "url": it.get("url") or "",
+            "summary": it.get("summary") or "",
+            "heat_text": it.get("heat_text") or "",
+            "heat_value": it.get("heat_value") or 0,
+            "hot_score": it.get("hot_score") or 0,
+            "meta": "知乎热榜 · 点开让看山陪你聊",
+            "thought": False,
+            "source": "zhihu_billboard",
+            "score": 0,
+            "summary_kind": "zhihu_excerpt",
+        })
     return rows
 
 
@@ -203,7 +231,7 @@ def get_board(period: str = "live", limit: int = 50, force: bool = False) -> dic
     n = max(1, min(int(limit or 50), 50))
     items, stale, fetched_at = _live(force=bool(force))
     overview = _overview(items)
-    thought = _thought_items(10)
+    thought = _thought_items(30)
     if thought and items:
         overview = {
             "text": "今天评论号在写的是「%s」；这一类题一共 %d 条，按站内热度排。"
@@ -224,7 +252,7 @@ def get_board(period: str = "live", limit: int = 50, force: bool = False) -> dic
         "note": "知乎公开实时榜，90 秒缓存；摘要为知乎公开摘要，点标题看原帖。" +
                 (" 当前网络没更新成功，显示上一次结果。" if stale else ""),
         "thought": thought,
-        "board": _board(thought, items, 10),
+        "board": _board(thought, items, max(30, n)),
         "items": [{
             "rank": it.get("rank") or 0,
             "title": it.get("title") or "",

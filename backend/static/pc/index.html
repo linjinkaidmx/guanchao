@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<base href="/tongzhou/pc/">
+<base href="/guanchao/pc/">
 <script>
-window.TZ_BASE='/tongzhou';
-window.TZ_HOME='/tongzhou/';
+window.TZ_BASE='/guanchao';
+window.TZ_HOME='/guanchao/';
 </script>
 
 <meta charset="UTF-8">
@@ -20,12 +20,12 @@ window.TZ_HOME='/tongzhou/';
 <meta property="og:type" content="website">
 <meta property="og:title" content="观潮 · 热点背后，各有来处">
 <meta property="og:description" content="把一条热点拆成几股观点，看清每一股的来处，再决定自己站哪边。">
-<meta property="og:image" content="http://134.175.43.105/tongzhou/pc/img/og-share.jpg">
+<meta property="og:image" content="http://134.175.43.105/guanchao/pc/img/og-share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="stylesheet" href="kanshan-pet.css?v=20261127hot2">
-<link rel="stylesheet" href="debate-stage.css?v=20261130stage1">
+<link rel="stylesheet" href="debate-stage.css?v=20261202gc1">
 <link rel="stylesheet" href="story-reader.css?v=20261122chat1">
 <link rel="stylesheet" href="hot-scroll.css?v=20261201thought10d">
 <link rel="stylesheet" href="onboard.css?v=20261123a">
@@ -713,16 +713,37 @@ body.embed .pc-app{grid-template-columns:1fr!important;}
 body.embed.pc-me-mode .topbar{display:none!important;}
 body.embed.pc-me-mode .body{padding-top:18px!important;}
 </style>
-<link rel="stylesheet" href="pc-panels.css?v=20261129desk4">
-<link rel="stylesheet" href="pc-study.css?v=20261130brand1">
-<link rel="stylesheet" href="pc-opinion.css?v=20261130op7">
+<link rel="stylesheet" href="pc-panels.css?v=20261201gc1">
+<link rel="stylesheet" href="pc-study.css?v=20261202gc2">
+<link rel="stylesheet" href="pc-opinion.css?v=20261201gc2">
 </head>
 <body class="pc-mode">
   <div class="pc-app">
 <header class="pc-topbar">
   <div class="pc-top-brand">
     <img class="pc-logo" src="img/app-icon-192.png?v=2" alt="观潮">
-    <div class="pc-brand-copy"><b><img class="pc-wordmark" src="img/brand-wordmark.png" alt="观潮"></b><span>热点背后，各有来处</span></div>
+    <div class="pc-brand-copy"><b><img class="pc-wordmark" src="img/brand-wordmark.png" alt="观潮"></b><i class="pc-brand-sep" aria-hidden="true"></i><span>热点背后，各有来处</span></div>
+  </div>
+  <nav class="pc-narrow-nav" id="pcNarrowNav" aria-label="窄屏视图切换">
+    <button type="button" data-pane="hot">热榜</button>
+    <button type="button" data-pane="archive">档案</button>
+    <button type="button" data-pane="chat" class="on">对话</button>
+    <button type="button" data-pane="opinion">观点</button>
+  </nav>
+  <div class="pc-top-actions" aria-label="书房快捷工具">
+    <button type="button" class="pc-top-pill" id="pcTopSearch" title="搜索对话记录 (Ctrl+K)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><line x1="20" y1="20" x2="15.8" y2="15.8"></line></svg>
+      <span>搜索记录</span>
+      <kbd>⌘K</kbd>
+    </button>
+    <button type="button" class="pc-top-pill pc-top-profile" id="pcTopProfile" title="查看我的五维信息画像">
+      <i class="dot" aria-hidden="true"></i>
+      <span>我的画像 · 五维视角</span>
+    </button>
+    <button type="button" class="pc-top-pill pc-top-soul" id="pcTopSoul" title="查看刘看山性格卡">
+      <i class="brand-ring" aria-hidden="true"></i>
+      <span class="brand-name" id="pcTopSoulName">刘看山 · 性格卡</span>
+    </button>
   </div>
 </header>
 <aside class="pc-side" aria-label="刘看山与今日热榜">
@@ -740,7 +761,7 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
       <div class="pc-hot" id="pcHot"><div class="pc-skeleton">正在取热榜…</div></div>
       <div class="pc-scroll-foot">
         <span class="pc-scroll-hint">点一条，让看山陪你聊</span>
-        <button type="button" class="pc-scroll-refresh" id="pcHotRefresh">换一批</button>
+        <button type="button" class="pc-scroll-refresh" id="pcHotRefresh">换一批 ↻</button>
       </div>
       <span class="pc-scroll-paw left" aria-hidden="true"></span>
       <span class="pc-scroll-paw right" aria-hidden="true"></span>
@@ -749,10 +770,13 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
   </div>
 </aside>
 <div class="phone">
-    <div class="pc-book-shell" aria-hidden="true">
+    <div class="pc-book-shell">
       <article class="pc-book-left pc-thoughts" id="pcThoughts">
         <header class="pc-thought-head">
-          <div class="pc-book-kicker">观潮 · 读后记录</div>
+          <div class="pc-thought-head-top">
+            <div class="pc-book-kicker">观潮 · 读后记录</div>
+            <button type="button" class="pc-archive-fold" id="pcArchiveFold" title="收起思考档案，加宽对话区">收起 ◂</button>
+          </div>
           <h2>思考档案<span class="pc-thought-count" id="pcThoughtCount"></span></h2>
           <p class="pc-thought-sub">和刘看山读过、聊过的问题</p>
         </header>
@@ -766,7 +790,20 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
       </article>
       <div class="pc-book-right">
         <div class="pc-page-head">
-          <div><b>听听他们的声音</b><span>从热榜、帖子和评论里，看看大家到底在争什么。</span></div>
+          <div class="pc-page-head-main">
+            <button type="button" class="pc-archive-unfold" id="pcArchiveUnfold" title="展开思考档案">思考档案 ▸</button>
+            <div><b>听听他们的声音</b><span>从热榜、帖子和评论里，看看大家到底在争什么。</span></div>
+          </div>
+          <button type="button" class="pc-quick-debate" id="pcQuickDebate" title="让「温言」与「执尺」就当前议题开台辩论">
+            <svg class="pc-qd-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 7.5A2.5 2.5 0 016.5 5h5A2.5 2.5 0 0114 7.5v4A2.5 2.5 0 0111.5 14H8l-3 2.5V14A2.5 2.5 0 014 11.5z"></path>
+              <path d="M14 9h3.5A2.5 2.5 0 0120 11.5v4a2.5 2.5 0 01-2.5 2.5H16l3 2.5V18"></path>
+            </svg>
+            <span>让两边坐下来说</span>
+            <svg class="pc-qd-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 3.5L10.5 8 6 12.5"></path>
+            </svg>
+          </button>
         </div>
       </div>
     </div>
@@ -774,27 +811,45 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
     <!-- 消息流 -->
     <main class="messages" id="messages"></main>
 
-    <!-- 搜索历史对话 -->
-    <div class="search-page" id="searchPage" aria-hidden="true">
+    <!-- 搜索历史对话：桌面中栏 ⌘K 书房索引浮层 -->
+    <div class="search-mask" id="searchMask"></div>
+    <div class="search-page" id="searchPage" role="dialog" aria-modal="true" aria-label="搜索对话记录" aria-hidden="true">
       <div class="search-top">
-        <button class="search-back" id="searchBack" aria-label="关闭搜索">‹</button>
+        <button class="search-back" id="searchBack" type="button" aria-label="关闭搜索">‹</button>
         <div class="search-input-wrap">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
             <circle cx="11" cy="11" r="6.5"></circle><line x1="20" y1="20" x2="15.8" y2="15.8"></line>
           </svg>
-          <input class="search-input" id="searchInput" type="text" inputmode="search" placeholder="搜索聊天记录" autocomplete="off">
+          <input class="search-input" id="searchInput" type="text" inputmode="search" placeholder="搜索你说过的话、看山回复或讨论话题…" autocomplete="off">
+          <button class="search-clear" id="searchClear" type="button" aria-label="清空" hidden>清空</button>
         </div>
-        <button class="search-clear" id="searchClear" aria-label="清空">×</button>
+        <button class="search-esc" id="searchEsc" type="button" aria-label="关闭搜索">ESC</button>
       </div>
-      <div class="search-tabs">
-        <button class="search-tab active" id="searchAll" data-scope="all">全部会话</button>
-        <button class="search-tab" id="searchCurrent" data-scope="current">当前会话</button>
+      <div class="search-subbar">
+        <div class="search-tabs" role="tablist" aria-label="搜索范围">
+          <button class="search-tab active" id="searchAll" type="button" data-scope="all">全部会话</button>
+          <button class="search-tab" id="searchCurrent" type="button" data-scope="current">当前会话</button>
+        </div>
+        <div class="search-meta" id="searchMeta">输入关键词，回车定位到对话</div>
       </div>
-      <div class="search-meta" id="searchMeta">搜索你说过的话，或看山回过的内容。</div>
+      <div class="search-hints" id="searchHints">
+        <span class="search-hints-lbl">试试搜</span>
+        <button type="button" class="search-hint-chip" data-q="热榜">热榜</button>
+        <button type="button" class="search-hint-chip" data-q="法律">法律</button>
+        <button type="button" class="search-hint-chip" data-q="规则">规则</button>
+        <button type="button" class="search-hint-chip" data-q="就业">就业</button>
+        <button type="button" class="search-hint-chip" data-q="观点">观点</button>
+        <button type="button" class="search-hint-chip" data-q="AI">AI</button>
+      </div>
       <div class="search-results" id="searchResults"></div>
       <div class="search-empty" id="searchEmpty">
-        <b>没有找到相关消息</b>
-        <span>换一个词试试，比如“热榜”“帖子”“观点”。</span>
+        <b>没有找到相关记录</b>
+        <span>试试换个更短的词，或切换为「全部会话」再找一次。</span>
+      </div>
+      <div class="search-foot">
+        <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
+        <span><kbd>Enter</kbd> 定位到对话</span>
+        <span><kbd>Esc</kbd> 关闭</span>
       </div>
     </div>
 
@@ -827,38 +882,32 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
       </div>
     </div>
 
-    <!-- 刘看山性格卡：只读 -->
+    <!-- 刘看山 · 性格卡（只读） -->
     <div class="soul-mask" id="soulMask"></div>
     <section class="soul-sheet" id="soulSheet" role="dialog" aria-modal="true" aria-labelledby="soulTitle" aria-hidden="true">
       <div class="soul-grab"></div>
       <button class="soul-close" id="soulClose" type="button" aria-label="关闭">×</button>
       <div class="soul-hero">
-        <div class="soul-avatar"><img src="img/kanshan-phone.png" alt="刘看山"></div>
+        <div class="soul-avatar"><img src="img/kanshan-host.png" alt="刘看山"></div>
         <div class="soul-hero-copy">
-          <div class="soul-name" id="soulTitle">刘看山</div>
-          <div class="soul-role" id="soulOneLine">一只住在手机右侧的北极狐：好奇、安静、偶尔冷幽默。</div>
+          <div class="soul-name-row">
+            <div class="soul-name" id="soulTitle">刘看山</div>
+            <span class="soul-badge" id="soulBadge">书房陪读 · 辩论主持</span>
+          </div>
+          <div class="soul-role" id="soulOneLine">好奇、克制、带一点冷幽默的北极狐。陪你拆开热点背后的不同来处，但不替你下结论。</div>
         </div>
       </div>
       <div class="soul-body">
-        <section class="soul-section">
-          <h3 class="soul-h">关于他</h3>
-          <div class="soul-about" id="soulAbout"></div>
-        </section>
+        <div class="soul-specs" id="soulSpecs"></div>
         <section class="soul-section">
           <h3 class="soul-h">性格底色</h3>
           <div class="soul-traits" id="soulTraits"></div>
         </section>
         <section class="soul-section">
-          <h3 class="soul-h">他信这几件事</h3>
-          <ol class="soul-truths" id="soulTruths"></ol>
+          <h3 class="soul-h">在观潮书房，他陪你做</h3>
+          <div class="soul-duties" id="soulDuties"></div>
         </section>
-        <section class="soul-section">
-          <h3 class="soul-h">他说话的样子</h3>
-          <div class="soul-quote" id="soulQuote">嗯，我先看看。</div>
-          <div class="soul-signature" id="soulSignature"></div>
-          <div class="soul-speech-note" id="soulSpeechNote"></div>
-        </section>
-        <div class="soul-lock">这张性格卡由观潮设定，不会变，也不能改。</div>
+        <div class="soul-quote soul-signoff" id="soulQuote">「嗯，我先看看——你不用现在同意我。」</div>
       </div>
     </section>
 
@@ -872,7 +921,8 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
         <button class="quote-close" id="quoteClose" type="button" aria-label="取消引用">×</button>
       </div>
       <div class="composer">
-        <textarea class="input-field" id="input" rows="1" placeholder="问问今天的热点，或贴一个链接"></textarea>
+        <textarea class="input-field" id="input" rows="1" placeholder="接着聊聊你的判断，或贴一条知乎链接…"></textarea>
+        <span class="pc-composer-hint" aria-hidden="true">Enter 发送</span>
         <button class="mic-btn" id="btnMic" aria-label="切换到语音输入">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
             <rect x="9" y="3.5" width="6" height="11" rx="3"></rect>
@@ -1001,9 +1051,15 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
         </div>
         <button class="pc-op-plus" id="pcOpNew" type="button" aria-label="写一条新观点" title="写一条新观点">＋</button>
       </div>
-      <div class="pc-op-sub" id="pcOpMeta">这一轮</div>
+      <div class="pc-op-prog-row">
+        <div class="pc-op-prog-bars" id="pcOpProgBars" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div class="pc-op-sub" id="pcOpMeta">这一轮</div>
+      </div>
     </div>
-    <div class="pc-op-stage" id="pcOpStage"></div>
+    <div class="pc-op-stage-wrap">
+      <div class="pc-op-stage" id="pcOpStage"></div>
+      <div class="pc-op-fade" aria-hidden="true"></div>
+    </div>
     <div class="pc-op-bar" id="pcOpBar" hidden>
       <span class="pc-op-count" id="pcOpCount"></span>
       <div class="pc-op-btns" id="pcOpBtnsView">
@@ -1015,9 +1071,9 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4.2L18.4 9.8a2.9 2.9 0 0 0-4.2-4.2L4 15.8V20z"/><path d="M13.2 6.6l4.2 4.2"/></svg>
           <span>编辑</span>
         </button>
-        <button class="pc-op-btn" data-act="share" type="button" aria-label="导出图片" title="导出图片">
+        <button class="pc-op-btn pc-op-btn-primary" data-act="share" type="button" aria-label="导出卡片" title="导出高清观点卡片">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.6"/><path d="M12 16.2V8.6"/><path d="M8.7 11.8L12 8.5l3.3 3.3"/></svg>
-          <span>导出</span>
+          <span>导出卡片</span>
         </button>
       </div>
       <div class="pc-op-btns" id="pcOpBtnsEdit" hidden>
@@ -1038,6 +1094,20 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
 </div>
 
 
+<!-- 桌面端右栏个人主页抽屉（不占满全屏，与画像 / 性格卡同栏联动） -->
+<div class="pc-me-mask" id="pcMeMask"></div>
+<aside class="pc-me-drawer" id="pcMeDrawer" role="dialog" aria-modal="true" aria-label="个人主页" aria-hidden="true">
+  <div class="pc-me-head">
+    <button class="pc-me-back" id="pcMeBack" type="button" title="返回刘看山画像">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
+      <span>返回画像</span>
+    </button>
+    <div class="pc-me-title">个人主页</div>
+    <button class="pc-panel-close pc-me-close" id="pcMeClose" type="button" aria-label="关闭个人主页">×</button>
+  </div>
+  <iframe class="pc-me-frame" id="pcMeFrame" title="观潮个人主页"></iframe>
+</aside>
+
 <!-- 同一网址内的热榜 / 我的视图 -->
 <div class="tz-view" id="tzView" aria-hidden="true">
   <div class="tz-view-head">
@@ -1048,15 +1118,15 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
   <iframe id="tzViewFrame" title="观潮功能页"></iframe>
 </div>
 
-  <script src="story-reader.js?v=20261130stage1"></script>
+  <script src="story-reader.js?v=20261201gc1"></script>
   <script src="hot-scroll.js?v=20261201thought10d"></script>
   <script src="vendor/katex/katex.min.js"></script>
   <script src="onboard.js?v=20261129guangchao1"></script>
-  <script src="pc.js?v=20261201thought10d"></script>
-  <script src="pc-profile.js?v=20261129guangchao1"></script>
-  <script src="chat.js?v=20261129actor13"></script>
-  <script src="debate-stage.js?v=20261130stage1"></script>
-<script src="pc-opinion.js?v=20261130op7"></script>
+  <script src="pc.js?v=20261201gc3"></script>
+  <script src="pc-profile.js?v=20261201fix1"></script>
+  <script src="chat.js?v=20261202gc2"></script>
+  <script src="debate-stage.js?v=20261202gc1"></script>
+<script src="pc-opinion.js?v=20261201gc2"></script>
 
 <script>
 (function(){

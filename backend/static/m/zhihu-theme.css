@@ -54,7 +54,7 @@ body{background:var(--bg); color:var(--ink);}
 .retry-btn{background:#ff4d4f; color:#fff;}
 .retry-text{color:#a0443c;}
 
-/* 专注、足迹、拍题、帖子：保留原按钮形状，只换强调色 */
+/* 帖子、卡片与按钮：保留原按钮形状，只换强调色 */
 .empty-btn,.empty-actions button,.btn-primary,.zh-btn,.capture-card .btn-primary{background:var(--focus); color:#fff;}
 .btn-ghost{background:var(--focus-soft); color:#056de8;}
 .btn-ghost:hover{background:#dbeaff;}

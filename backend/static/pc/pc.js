@@ -21,17 +21,37 @@
   } catch (e) {}
 
   function token() { try { return localStorage.getItem(LS_TOKEN) || '' } catch (e) { return '' } }
+  var _loginPromise = null
 
   function ensureLogin() {
     if (token()) return Promise.resolve(true)
-    return fetch(API + '/api/account/login', {
+    if (_loginPromise) return _loginPromise
+    var cid = 'pc-' + Date.now()
+    _loginPromise = fetch(API + '/api/account/guest', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nickname: 'demo', password: 'demo1234', client_id: 'pc-' + Date.now() })
+      body: JSON.stringify({ client_id: cid })
     }).then(function (r) { return r.json() }).then(function (d) {
-      if (d && d.ok && d.token) { localStorage.setItem(LS_TOKEN, d.token); return true }
-      return false
-    }).catch(function () { return false })
+      if (d && d.ok && d.token) {
+        try { localStorage.setItem(LS_TOKEN, d.token) } catch (e) {}
+        return true
+      }
+      return fetch(API + '/api/account/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: 'demo', password: 'demo1234', client_id: cid })
+      }).then(function (r2) { return r2.json() }).then(function (d2) {
+        if (d2 && d2.ok && d2.token) {
+          try { localStorage.setItem(LS_TOKEN, d2.token) } catch (e) {}
+          return true
+        }
+        return false
+      })
+    }).catch(function () { return false }).then(function (ok) {
+      _loginPromise = null
+      return ok
+    })
+    return _loginPromise
   }
+  window.PCEnsureLogin = ensureLogin
 
   function esc(s) {
     var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML
@@ -64,52 +84,92 @@
     return s.length > limit ? s.slice(0, limit) + '…' : s
   }
 
+  var hotPool = []
+  var hotMeta = { stale: false, fetched_at: '', firstTitle: '' }
+  var hotBatch = 0
+  var HOT_PAGE_SIZE = 10
+
+  function renderHotBatch() {
+    if (!hotEl) return
+    var total = hotPool.length
+    if (!total) {
+      hotEl.innerHTML = '<div class="pc-skeleton">今天还没筛出有思辨性质的题</div>'
+      if (countEl) countEl.textContent = ''
+      return
+    }
+    var pages = Math.max(1, Math.ceil(total / HOT_PAGE_SIZE))
+    hotBatch = ((hotBatch % pages) + pages) % pages
+    var start = hotBatch * HOT_PAGE_SIZE
+    var slice = hotPool.slice(start, start + HOT_PAGE_SIZE)
+    if (subEl) {
+      var batchTag = pages > 1 ? ' · 第 ' + (hotBatch + 1) + '/' + pages + ' 批' : ''
+      subEl.textContent = (hotMeta.stale ? '上次整理 ' : '整理于 ') +
+        (hotMeta.fetched_at || '刚刚') + batchTag +
+        (hotMeta.firstTitle ? ' · 今日焦点「' + shortText(hotMeta.firstTitle, 18) + '」' : '')
+    }
+    if (countEl) countEl.textContent = total + ' 条'
+    hotEl.innerHTML = ''
+    var current = currentTitle()
+    slice.forEach(function (it, index) {
+      var b = document.createElement('button')
+      b.type = 'button'; b.className = 'pc-hot-item pc-hot-thought'; b.title = it.title || ''
+      if (current && it.title === current) b.classList.add('is-current')
+      var rank = Number(it.rank || (start + index + 1))
+      var isCur = !!(current && it.title === current)
+      var tagText = isCur ? '正在聊' : (it.thought ? '思辨热议' : '知乎热榜')
+      b.innerHTML =
+        '<span class="r">' +
+          (rank < 10 ? '0' + rank : String(rank)) +
+        '</span>' +
+        '<span class="main">' +
+          '<span class="ttl">' + esc(it.title || '') + '</span>' +
+          (it.summary ? '<span class="sum">' + esc(it.summary) + '</span>' : '') +
+          '<span class="meta">' +
+            (it.heat_text ? '<span class="heat">' + esc(it.heat_text) + '</span>' : '') +
+            '<span class="hot-tag">' + esc(tagText) + '</span>' +
+          '</span>' +
+        '</span>' +
+        '<span class="a">›</span>'
+      b.addEventListener('click', function () { location.href = hotUrl(it) })
+      hotEl.appendChild(b)
+    })
+    hotEl.scrollTop = 0
+  }
+
   function loadHot(force) {
     if (!hotEl) return
     if (subEl) subEl.textContent = '正在取榜…'
     hotEl.innerHTML = '<div class="pc-skeleton">正在取热榜…</div>'
-    fetch(API + '/api/hot?period=live&limit=12' + (force ? '&force=1' : ''), { cache: 'no-store' })
+    fetch(API + '/api/hot?period=live&limit=30' + (force ? '&force=1' : ''), { cache: 'no-store' })
       .then(function (r) { return r.json() }).then(function (d) {
-        // 电脑端左侧只排思辨题：旧版按新闻热度排的资讯条目不再混进来
         var thought = (d && d.thought) || []
         thought = thought.slice().sort(function (a, b) {
           return Number(b.score || 0) - Number(a.score || 0)
         })
         var all = (d && d.board && d.board.length) ? d.board : thought
-        var first = thought[0]
-        if (subEl) subEl.textContent = (d && d.stale ? '上次整理 ' : '整理于 ') +
-          (d && d.fetched_at ? d.fetched_at : '刚刚') +
-          (first ? ' · 今天最值得争的是「' + shortText(first.title, 26) + '」' : ' · 今天还没筛出能争的题')
-        hotEl.innerHTML = ''
-        if (countEl) countEl.textContent = all.length ? all.length + ' 条' : ''
-        if (!all.length) { hotEl.innerHTML = '<div class="pc-skeleton">今天还没筛出有思辨性质的题</div>'; return }
-        var current = currentTitle()
-        all.slice(0, 10).forEach(function (it, index) {
-          var b = document.createElement('button')
-          b.type = 'button'; b.className = 'pc-hot-item pc-hot-thought'; b.title = it.title || ''
-          if (current && it.title === current) b.classList.add('is-current')
-          // 编号只按最终排名走：01、02、03；不再显示「思」字标记
-          var rank = Number(it.rank || index + 1)
-          b.innerHTML =
-            '<span class="r">' +
-              (rank < 10 ? '0' + rank : String(rank)) +
-            '</span>' +
-            '<span class="main">' +
-              '<span class="ttl">' + esc(it.title || '') + '</span>' +
-              (it.summary ? '<span class="sum">' + esc(it.summary) + '</span>' : '') +
-              '<span class="meta">' +
-                (it.heat_text ? '<span class="heat">' + esc(it.heat_text) + '</span>' : '') +
-                '<em>' + esc(it.meta || '点开让看山陪你聊') + '</em>' +
-              '</span>' +
-            '</span>' +
-            '<span class="a">›</span>'
-          b.addEventListener('click', function () { location.href = hotUrl(it) })
-          hotEl.appendChild(b)
-        })
+        hotPool = all.slice()
+        hotBatch = 0
+        var first = thought[0] || hotPool[0]
+        hotMeta = {
+          stale: !!(d && d.stale),
+          fetched_at: (d && d.fetched_at) ? d.fetched_at : '刚刚',
+          firstTitle: first ? (first.title || '') : ''
+        }
+        renderHotBatch()
       }).catch(function () {
         if (subEl) subEl.textContent = '网络未通'
         if (hotEl) hotEl.innerHTML = '<div class="pc-skeleton">热榜暂时不可用</div>'
       })
+  }
+
+  function nextHotBatch() {
+    var pages = Math.ceil(hotPool.length / HOT_PAGE_SIZE)
+    if (pages > 1 && hotBatch + 1 < pages) {
+      hotBatch += 1
+      renderHotBatch()
+      return
+    }
+    loadHot(true)
   }
 
   if (periodEl) {
@@ -124,7 +184,7 @@
   }
 
   if (refreshEl) {
-    refreshEl.addEventListener('click', function () { loadHot(true) })
+    refreshEl.addEventListener('click', function () { nextHotBatch() })
   }
 
   // 窄屏从顶栏打开画像抽屉；桌面右栏常驻
@@ -134,7 +194,10 @@
     open: function () {
       try { if (window.TZStoryReader && window.TZStoryReader.close) window.TZStoryReader.close() } catch (e) {}
       try { if (window.TZHotScroll && window.TZHotScroll.close) window.TZHotScroll.close(true) } catch (e) {}
+      try { if (window.TZChat && window.TZChat.closeSoul) window.TZChat.closeSoul() } catch (e) {}
+      try { if (window.PCMeDrawer && window.PCMeDrawer.close) window.PCMeDrawer.close() } catch (e) {}
       var r = document.getElementById('pcRail'); if (r) { r.classList.add('profile-open'); r.classList.remove('open') }
+      var panel = document.getElementById('pcRailPanel'); if (panel) panel.setAttribute('aria-hidden', 'false')
       var p = railStage()
       if (p) { p.style.transition = ''; p.style.transform = ''; p.style.opacity = '' }
       document.body.classList.add('pc-rail-open')
@@ -142,6 +205,7 @@
     },
     close: function () {
       var r = document.getElementById('pcRail'); if (r) { r.classList.remove('profile-open'); r.classList.remove('open') }
+      var panel = document.getElementById('pcRailPanel'); if (panel) panel.setAttribute('aria-hidden', 'true')
       var p = railStage()
       if (p) { p.style.transition = ''; p.style.transform = ''; p.style.opacity = '' }
       var m = railMaskEl()
@@ -162,6 +226,48 @@
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return
     try { if (document.getElementById('pcRail').classList.contains('profile-open')) window.PCRail.close() } catch (err) {}
+    try { if (window.PCMeDrawer && window.PCMeDrawer.close) window.PCMeDrawer.close() } catch (err) {}
+  })
+
+  // 桌面端右栏个人主页抽屉（不占满全屏）
+  var meDrawer = document.getElementById('pcMeDrawer')
+  var meMask = document.getElementById('pcMeMask')
+  var meFrame = document.getElementById('pcMeFrame')
+  var meBack = document.getElementById('pcMeBack')
+  var meClose = document.getElementById('pcMeClose')
+  window.PCMeDrawer = {
+    open: function () {
+      if (!meDrawer || !meFrame) return
+      try { if (window.PCRail && window.PCRail.close) window.PCRail.close() } catch (e) {}
+      try { if (window.TZChat && window.TZChat.closeSoul) window.TZChat.closeSoul() } catch (e) {}
+      var url = (window.TZ_BASE || '') + '/view/me?drawer=1&t=' + Date.now()
+      meFrame.src = url
+      meDrawer.classList.add('open')
+      meDrawer.setAttribute('aria-hidden', 'false')
+      if (meMask) meMask.classList.add('open')
+    },
+    close: function () {
+      if (meDrawer) {
+        meDrawer.classList.remove('open')
+        meDrawer.setAttribute('aria-hidden', 'true')
+      }
+      if (meMask) meMask.classList.remove('open')
+    },
+    backToProfile: function () {
+      window.PCMeDrawer.close()
+      if (window.PCRail && window.PCRail.open) window.PCRail.open()
+    }
+  }
+  if (meMask) meMask.addEventListener('click', function () { window.PCMeDrawer.close() })
+  if (meClose) meClose.addEventListener('click', function () { window.PCMeDrawer.close() })
+  if (meBack) meBack.addEventListener('click', function () { window.PCMeDrawer.backToProfile() })
+  document.addEventListener('click', function (e) {
+    var link = e.target && e.target.closest ? e.target.closest('.pc-profile-home') : null
+    if (!link || !document.body.classList.contains('pc-mode')) return
+    if (window.PCMeDrawer && meDrawer) {
+      e.preventDefault()
+      window.PCMeDrawer.open()
+    }
   })
 
   // 画像同阅读器/热榜：按住向右拖会跟手，松手超过 110px 用 .24s 滑出
@@ -322,7 +428,10 @@
         var target = b.getAttribute('data-sid') || ''
         if (!target) return
         if (window.TZChat && window.TZChat.openSession) {
-          Promise.resolve(window.TZChat.openSession(target)).then(function () { loadThoughts() })
+          Promise.resolve(window.TZChat.openSession(target)).then(function () {
+            setNarrowPane('chat')
+            loadThoughts()
+          })
         } else {
           try { localStorage.setItem('zhiyi_m_chat_sid', target) } catch (e) {}
           location.reload()
@@ -365,7 +474,114 @@
   loadThoughts()
   setTimeout(function () { if (!thoughtPollCount) loadThoughts() }, 1200)
 
+  // 窄屏视图切换（<= 1120px 保对话宽，<= 960px 单栏切换热榜/档案/对话/观点）
+  var narrowNavEl = document.getElementById('pcNarrowNav')
+  function setNarrowPane(pane) {
+    var allowed = { hot: 1, archive: 1, chat: 1, opinion: 1 }
+    var target = allowed[pane] ? pane : 'chat'
+    document.body.classList.remove('pc-pane-hot', 'pc-pane-archive', 'pc-pane-opinion')
+    if (target === 'hot') document.body.classList.add('pc-pane-hot')
+    else if (target === 'archive') document.body.classList.add('pc-pane-archive')
+    else if (target === 'opinion') document.body.classList.add('pc-pane-opinion')
+    if (narrowNavEl) {
+      Array.prototype.forEach.call(narrowNavEl.querySelectorAll('button[data-pane]'), function (btn) {
+        btn.classList.toggle('on', btn.getAttribute('data-pane') === target)
+      })
+    }
+  }
+  if (narrowNavEl) {
+    narrowNavEl.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('button[data-pane]') : null
+      if (!btn) return
+      setNarrowPane(btn.getAttribute('data-pane'))
+    })
+  }
+  window.addEventListener('resize', function () {
+    if (window.innerWidth > 1120) setNarrowPane('chat')
+    else if (window.innerWidth > 960 && (document.body.classList.contains('pc-pane-hot') || document.body.classList.contains('pc-pane-opinion'))) {
+      setNarrowPane('chat')
+    }
+  })
+
+  // 桌面顶栏快捷工具 + 思考档案折叠 + 快捷双席辩论
+  var topSearchBtn = document.getElementById('pcTopSearch')
+  var topProfileBtn = document.getElementById('pcTopProfile')
+  var topSoulBtn = document.getElementById('pcTopSoul')
+  var foldBtn = document.getElementById('pcArchiveFold')
+  var unfoldBtn = document.getElementById('pcArchiveUnfold')
+  var quickDebateBtn = document.getElementById('pcQuickDebate')
+  var FOLD_KEY = 'tz_pc_archive_folded'
+
+  function applyArchiveFold(folded) {
+    document.body.classList.toggle('pc-archive-folded', !!folded)
+    try { localStorage.setItem(FOLD_KEY, folded ? '1' : '0') } catch (e) {}
+  }
+  try {
+    if (localStorage.getItem(FOLD_KEY) === '1' && window.innerWidth > 1120) {
+      document.body.classList.add('pc-archive-folded')
+    }
+  } catch (e) {}
+  if (foldBtn) foldBtn.addEventListener('click', function () { applyArchiveFold(true) })
+  if (unfoldBtn) unfoldBtn.addEventListener('click', function () { applyArchiveFold(false) })
+
+  if (topSearchBtn) {
+    topSearchBtn.addEventListener('click', function () {
+      if (window.TZChat && window.TZChat.openSearch) window.TZChat.openSearch()
+    })
+  }
+  var railCloseBtn = document.getElementById('pcRailClose')
+  if (railCloseBtn) {
+    railCloseBtn.addEventListener('click', function () {
+      if (window.PCRail && window.PCRail.close) window.PCRail.close()
+    })
+  }
+  if (topProfileBtn) {
+    topProfileBtn.addEventListener('click', function () {
+      if (window.PCRail && window.PCRail.toggle) window.PCRail.toggle()
+    })
+  }
+  if (topSoulBtn) {
+    topSoulBtn.addEventListener('click', function () {
+      if (window.TZChat && window.TZChat.toggleSoul) window.TZChat.toggleSoul()
+      else if (window.TZChat && window.TZChat.openSoul) window.TZChat.openSoul()
+    })
+  }
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && String(e.key || '').toLowerCase() === 'k') {
+      e.preventDefault()
+      if (window.TZChat && window.TZChat.openSearch) window.TZChat.openSearch()
+    }
+  })
+
+  if (quickDebateBtn) {
+    quickDebateBtn.addEventListener('click', function () {
+      if (!window.TZDebate || !window.TZDebate.start) return
+      var activeHot = hotPool.find(function (x) { return x && x.title === currentTitle() }) || hotPool[0] || null
+      var activeThought = thoughtListEl ? thoughtListEl.querySelector('.pc-thought-item.is-active') : null
+      var tTitle = ''
+      var tSum = ''
+      if (currentTitle()) {
+        tTitle = currentTitle()
+        tSum = activeHot ? (activeHot.summary || '') : ''
+      } else if (activeThought) {
+        var qEl = activeThought.querySelector('.pc-thought-q')
+        var ttlEl = activeThought.querySelector('.pc-thought-title')
+        tTitle = (qEl && qEl.textContent.trim()) || (ttlEl && ttlEl.textContent.trim()) || ''
+      }
+      if (!tTitle && activeHot) {
+        tTitle = activeHot.title || ''
+        tSum = activeHot.summary || ''
+      }
+      if (!tTitle) tTitle = '热点争议背后，个人代价与长期规则该如何权衡'
+      window.TZDebate.start({
+        title: tTitle.replace(/…+$/, '').trim(),
+        summary: tSum,
+        url: activeHot ? (activeHot.url || '') : ''
+      })
+    })
+  }
+
   // 供右栏画像脚本复用登录态
   window.PCEnsureLogin = ensureLogin
-  loadHot(true)
+  loadHot(false)
 })()

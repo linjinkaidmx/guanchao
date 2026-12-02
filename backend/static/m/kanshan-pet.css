@@ -261,7 +261,7 @@
   #tk-kanshan-pet.desktop{right:16px;}
   #tk-kanshan-pet.desktop.left{right:16px;}
 }
-/* 宽桌面：生活派在左、结构派在右，刘看山主持台居中 */
+/* 宽桌面：温言在左、执尺在右，刘看山主持台居中 */
 @media (max-width:720px){
   #tk-kanshan-pet .tk-pet-desk{display:none!important;}
 }
@@ -467,72 +467,59 @@
   }
 }
 
-/* ===== 手机端：右侧刘看山手捧卷轴，作为今日热榜唯一入口 ===== */
+/* ===== 手机端：纯陪伴小看山，轻贴右缘不挡字 ===== */
 @media (max-width:720px){
   #tk-kanshan-pet{
-    width:108px;
-    height:136px;
-    right:max(-12px, calc((100vw - 430px) / 2 - 12px));
+    width:58px;
+    height:72px;
+    right:max(4px, calc((100vw - 430px) / 2 + 4px));
     transition:top .9s cubic-bezier(.22,.9,.32,1), opacity .2s ease;
   }
   #tk-kanshan-pet.left{
     right:auto;
-    left:max(-12px, calc((100vw - 430px) / 2 - 12px));
+    left:max(4px, calc((100vw - 430px) / 2 + 4px));
   }
   #tk-kanshan-pet .tk-pet-aura{
-    right:-14px;
-    bottom:-12px;
-    width:128px;
-    height:128px;
+    right:-8px;
+    bottom:-8px;
+    width:70px;
+    height:70px;
   }
   #tk-kanshan-pet .tk-pet-clip{
-    width:108px;
-    height:136px;
+    width:58px;
+    height:72px;
     overflow:visible;
   }
   #tk-kanshan-pet .tk-pet-body{
-    width:108px;
-    height:136px;
-    transform:translateX(12px);
+    width:58px;
+    height:72px;
+    transform:translateX(6px);
+    opacity:.95;
   }
-  #tk-kanshan-pet.left .tk-pet-body{transform:translateX(-12px);}
+  #tk-kanshan-pet.left .tk-pet-body{transform:translateX(-6px);}
   #tk-kanshan-pet.open .tk-pet-body,
-  #tk-kanshan-pet.left.open .tk-pet-body{transform:translateX(0);}
+  #tk-kanshan-pet.left.open .tk-pet-body{transform:translateX(0);opacity:1;}
   #tk-kanshan-pet .tk-pet-img{
-    filter:drop-shadow(0 8px 11px rgba(20,20,20,.16));
+    filter:drop-shadow(0 5px 8px rgba(52,36,18,.14));
   }
-  #tk-kanshan-pet .tk-hot-tag{
-    position:absolute;
-    z-index:3;
-    left:7px;
-    top:62%;
-    padding:2px 5px 2px 4px;
-    border-radius:4px;
-    background:#d96a5b;
-    color:#fff;
-    font-size:8px;
-    font-weight:700;
-    letter-spacing:.06em;
-    line-height:1.25;
-    white-space:nowrap;
-    box-shadow:0 2px 5px rgba(170,64,44,.24);
-    transform:rotate(-7deg);
-    pointer-events:none;
-  }
+  #tk-kanshan-pet .tk-hot-tag{display:none!important;}
   #tk-kanshan-pet .tk-pet-bubble{
-    right:80px;
-    bottom:112px;
-    max-width:154px;
-    padding:7px 10px;
-    border-radius:12px;
-    font-size:11.5px;
-    line-height:1.48;
+    right:62px;
+    bottom:60px;
+    max-width:170px;
+    padding:8px 11px;
+    border-radius:13px;
+    background:#FFFDF8;
+    border:1px solid rgba(113,84,49,.16);
+    color:#3A2F24;
+    font-size:12px;
+    line-height:1.52;
     letter-spacing:0;
-    box-shadow:0 7px 20px rgba(20,20,20,.08);
+    box-shadow:0 8px 20px rgba(56,38,18,.10);
   }
   #tk-kanshan-pet.left .tk-pet-bubble{
     right:auto;
-    left:80px;
+    left:58px;
   }
   #tk-kanshan-pet .tk-pet-bubble.hot-line{
     color:#34302a;

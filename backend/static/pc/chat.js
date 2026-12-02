@@ -1,7 +1,7 @@
 /* 刘看山 · 手机端对话（文字 + 按住说话）· 独立单页，复用后端 /api/companion/chat */
 (function () {
   'use strict'
-  var API = window.TZ_BASE || (location.pathname.indexOf('/tongzhou') === 0 ? '/tongzhou' : '') // 同源
+  var API = window.TZ_BASE || (location.pathname.indexOf('/guanchao') === 0 ? '/guanchao' : '') // 同源
   var LS_TOKEN = 'zhiyi_account_token'
   var LS_SID = 'zhiyi_m_chat_sid'
   var micEl = document.getElementById('btnMic')
@@ -64,6 +64,10 @@
   } catch (e) { pendingHot = null }
 
   function setThinking(on) {
+    var topSoul = document.getElementById('pcTopSoul')
+    var topSoulName = document.getElementById('pcTopSoulName')
+    if (topSoul) topSoul.classList.toggle('thinking', !!on)
+    if (topSoulName) topSoulName.textContent = on ? '刘看山 · 思考中' : '刘看山 · 性格卡'
     if (!brandPill || !brandName) return
     brandPill.classList.toggle('thinking', !!on)
     brandName.textContent = on ? '正在思考中' : '刘看山'
@@ -75,15 +79,23 @@
   function getSid() { try { return localStorage.getItem(LS_SID) || '' } catch (e) { return '' } }
   function setSid(s) { sid = s || ''; try { localStorage.setItem(LS_SID, sid) } catch (e) {} }
 
-  // 演示入口：无登录态时自动用 demo 登录，保证这屏能直接聊起来
+  // 演示入口：无登录态时优先复用共享单飞访客登录，避免多脚本并发重复登录或多人串号
   function ensureLogin() {
     if (getToken()) return Promise.resolve(true)
-    return fetch(API + '/api/account/login', {
+    if (window.PCEnsureLogin) return window.PCEnsureLogin()
+    var cid = 'm-' + Date.now()
+    return fetch(API + '/api/account/guest', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nickname: 'demo', password: 'demo1234', client_id: 'm-' + Date.now() })
+      body: JSON.stringify({ client_id: cid })
     }).then(function (r) { return r.json() }).then(function (d) {
       if (d && d.ok && d.token) { setToken(d.token); return true }
-      return false
+      return fetch(API + '/api/account/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: 'demo', password: 'demo1234', client_id: cid })
+      }).then(function (r2) { return r2.json() }).then(function (d2) {
+        if (d2 && d2.ok && d2.token) { setToken(d2.token); return true }
+        return false
+      })
     }).catch(function () { return false })
   }
 
@@ -267,15 +279,29 @@
     return b
   }
 
+  var _typingTimer = null
   function addTyping() {
+    removeTyping()
     var row = document.createElement('div')
-    row.className = 'row ai'
+    row.className = 'row ai is-thinking'
     row.id = '__typing'
-    row.innerHTML = '<div class="bubble"><span class="typing"><i></i><i></i><i></i></span></div>'
+    row.innerHTML = '<div class="bubble"><span class="typing"><i></i><i></i><i></i></span><span class="typing-stage">看山正在核对原帖与评论立场…</span></div>'
     messagesEl.appendChild(row)
     scrollDown()
+    var hints = ['看山正在核对原帖与评论立场…', '正在拆解双方前提与证据边界…', '正在组织追问，马上回复…']
+    var idx = 0
+    _typingTimer = setInterval(function () {
+      var el = document.querySelector('#__typing .typing-stage')
+      if (!el) { clearInterval(_typingTimer); _typingTimer = null; return }
+      idx = Math.min(hints.length - 1, idx + 1)
+      el.textContent = hints[idx]
+    }, 3000)
   }
-  function removeTyping() { var t = document.getElementById('__typing'); if (t) t.remove() }
+  function removeTyping() {
+    if (_typingTimer) { clearInterval(_typingTimer); _typingTimer = null }
+    var t = document.getElementById('__typing')
+    if (t) t.remove()
+  }
 
   // ---------- 时间分隔：参考图里那种居中的小字 ----------
   function pad2(n) { return n < 10 ? '0' + n : '' + n }
@@ -584,24 +610,52 @@
   updateSelectBar()
 
   // ---------- 搜索历史 ----------
+  var searchMask = document.getElementById('searchMask')
+  var searchEsc = document.getElementById('searchEsc')
+  var searchHints = document.getElementById('searchHints')
+  var searchActiveIdx = -1
+
   function searchVisible() { return searchPage.classList.contains('open') }
+
+  function syncSearchChrome() {
+    var hasQ = !!((searchInput && searchInput.value) || '').trim()
+    if (searchClear) searchClear.hidden = !hasQ
+    if (searchHints) searchHints.hidden = hasQ
+  }
+
+  function setSearchActive(idx) {
+    var nodes = searchResults ? searchResults.querySelectorAll('.search-item') : []
+    if (!nodes.length) { searchActiveIdx = -1; return }
+    searchActiveIdx = ((idx % nodes.length) + nodes.length) % nodes.length
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].classList.toggle('is-selected', i === searchActiveIdx)
+    }
+    try { nodes[searchActiveIdx].scrollIntoView({ block: 'nearest' }) } catch (e) {}
+  }
 
   function openSearch() {
     if (selecting) exitSelect()
     closeMenu()
     closeSoul()
+    try { if (window.PCRail && window.PCRail.close) window.PCRail.close() } catch (e) {}
+    try { if (window.PCMeDrawer && window.PCMeDrawer.close) window.PCMeDrawer.close() } catch (e) {}
+    if (searchMask) searchMask.classList.add('open')
     searchPage.classList.add('open')
     searchPage.setAttribute('aria-hidden', 'false')
     searchInput.value = ''
     searchItems = []
+    searchActiveIdx = -1
+    syncSearchChrome()
     renderSearchResults()
     setSearchScope('all')
-    setTimeout(function () { searchInput.focus() }, 80)
+    setTimeout(function () { searchInput.focus() }, 60)
   }
   function closeSearch() {
     searchPage.classList.remove('open')
     searchPage.setAttribute('aria-hidden', 'true')
+    if (searchMask) searchMask.classList.remove('open')
     searchInput.blur()
+    searchActiveIdx = -1
     if (searchAbort) { try { searchAbort.abort() } catch (e) {} searchAbort = null }
   }
   function setSearchScope(scope) {
@@ -624,37 +678,43 @@
   }
   function renderSearchResults() {
     searchResults.innerHTML = ''
+    searchActiveIdx = -1
     var query = (searchInput.value || '').trim()
+    syncSearchChrome()
     var has = searchItems.length > 0
     searchEmpty.classList.toggle('show', !!query && !has)
     searchResults.style.display = has ? 'flex' : 'none'
     if (!query) {
-      searchMeta.textContent = '搜索你说过的话，或看山回过的内容。'
+      searchMeta.textContent = '输入关键词，回车定位到对话'
       return
     }
     if (!has) {
-      searchMeta.textContent = '换个词试试'
+      searchMeta.textContent = '未找到匹配记录'
       return
     }
-    searchMeta.textContent = '找到 ' + searchItems.length + ' 条相关消息'
-    searchItems.forEach(function (item) {
+    searchMeta.textContent = '找到 ' + searchItems.length + ' 条相关记录'
+    searchItems.forEach(function (item, idx) {
       var btn = document.createElement('button')
       btn.type = 'button'
-      btn.className = 'search-item'
+      btn.className = 'search-item' + (idx === 0 ? ' is-selected' : '')
       var who = item.role === 'assistant' ? '看山' : '我'
       btn.innerHTML =
         '<div class="search-item-top">' +
           '<span class="search-who ' + (item.role === 'assistant' ? 'ai' : '') + '">' + esc(who) + '</span>' +
+          '<span class="search-session">' + esc(item.session_title || '书房对话') + '</span>' +
           '<span class="search-when">' + esc(searchTime(item.created_at)) + '</span>' +
         '</div>' +
         '<div class="search-snippet">' + markSnippet(item.snippet || '', query) + '</div>' +
-        '<div class="search-session">来自：' + esc(item.session_title || '未命名对话') + '</div>'
+        '<div class="search-item-foot"><span>定位到对话 ↵</span></div>'
+      btn.addEventListener('mouseenter', function () { setSearchActive(idx) })
       btn.addEventListener('click', function () { jumpToSearch(item) })
       searchResults.appendChild(btn)
     })
+    searchActiveIdx = 0
   }
   function runSearch() {
     var query = (searchInput.value || '').trim()
+    syncSearchChrome()
     if (!query) {
       searchItems = []
       renderSearchResults()
@@ -663,7 +723,7 @@
     if (searchAbort) { try { searchAbort.abort() } catch (e) {} }
     searchAbort = window.AbortController ? new AbortController() : null
     var seq = ++searchSeq
-    searchMeta.textContent = '正在搜索…'
+    searchMeta.textContent = '正在检索…'
     searchEmpty.classList.remove('show')
     searchResults.style.display = 'none'
     fetch(API + '/api/companion/messages/search', {
@@ -717,13 +777,27 @@
   }
   var btnSearch = document.getElementById('btnSearch')
   if (btnSearch) btnSearch.addEventListener('click', openSearch)
-  searchBack.addEventListener('click', closeSearch)
-  searchClear.addEventListener('click', function () {
+  if (searchBack) searchBack.addEventListener('click', closeSearch)
+  if (searchEsc) searchEsc.addEventListener('click', closeSearch)
+  if (searchMask) searchMask.addEventListener('click', closeSearch)
+  if (searchClear) searchClear.addEventListener('click', function () {
     searchInput.value = ''
     searchItems = []
     renderSearchResults()
     searchInput.focus()
   })
+  if (searchHints) {
+    searchHints.addEventListener('click', function (e) {
+      var chip = e.target && e.target.closest ? e.target.closest('.search-hint-chip') : null
+      if (!chip) return
+      var q = chip.getAttribute('data-q') || ''
+      if (!q) return
+      searchInput.value = q
+      syncSearchChrome()
+      runSearch()
+      searchInput.focus()
+    })
+  }
   document.getElementById('searchAll').addEventListener('click', function () {
     setSearchScope('all'); runSearch()
   })
@@ -731,11 +805,24 @@
     setSearchScope('current'); runSearch()
   })
   searchInput.addEventListener('input', function () {
+    syncSearchChrome()
     if (searchTimer) clearTimeout(searchTimer)
-    searchTimer = setTimeout(runSearch, 280)
+    searchTimer = setTimeout(runSearch, 240)
   })
   searchInput.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') closeSearch()
+    if (e.key === 'Escape') { closeSearch(); return }
+    if (e.key === 'ArrowDown') {
+      if (searchItems.length) { e.preventDefault(); setSearchActive(searchActiveIdx + 1) }
+      return
+    }
+    if (e.key === 'ArrowUp') {
+      if (searchItems.length) { e.preventDefault(); setSearchActive(searchActiveIdx - 1) }
+      return
+    }
+    if (e.key === 'Enter' && searchItems.length && searchActiveIdx >= 0) {
+      e.preventDefault()
+      jumpToSearch(searchItems[searchActiveIdx])
+    }
   })
 
   function scrollDown() { setTimeout(function () { messagesEl.scrollTop = messagesEl.scrollHeight }, 30) }
@@ -1500,84 +1587,82 @@
   var soulLoaded = false
   var soulCardData = null
   var SOUL_FALLBACK = {
-    one_line: '一只住在手机右侧的北极狐：好奇、安静、偶尔冷幽默，不是老师，也不是客服；他愿意跟你较真，但不抢结论。',
-    about: [
-      '知乎的刘看山是一只北极狐。官方设定里，他 75cm，短尾巴，4 月 1 日生日，A 型血。',
-      '他好奇心很重，脑子里常有一些大胆新奇的想法，但很少直接说出口；他温和、有点文青，也有自己的小孤独。',
-      '在观潮里，他不住在知乎，住在你手机右侧。不是老师，不是客服，是陪你看帖子、也陪你想事情的邻居。',
-      '他会看帖子、讲故事、陪你拆观点，也会偶尔唱个反调；但他不替你做决定，你随时可以让他停下。'
+    badge: '书房陪读 · 辩论主持',
+    one_line: '好奇、克制、带一点冷幽默的北极狐。陪你拆开热点背后的不同来处，主持「温言 vs 执尺」双席交锋，但不替你下结论。',
+    specs: [
+      { k: '身高', v: '75 cm' },
+      { k: '特征', v: '短尾巴' },
+      { k: '生日', v: '4 月 1 日' },
+      { k: '血型', v: 'A 型' }
+    ],
+    duties: [
+      { title: '捧卷递榜', desc: '筛出今天最值得深聊的思辨热题' },
+      { title: '拆解立场', desc: '把千条热评理清成几股真实声音' },
+      { title: '主持双席', desc: '请「温言」与「执尺」坐下来交锋' },
+      { title: '替你收稿', desc: '只用你说过的话，整理成独立观点' }
     ],
     trait_scores: [
-      { label: '好奇心', score: 9 }, { label: '温度', score: 7 },
-      { label: '冷幽默', score: 6 }, { label: '孤独感', score: 4 },
-      { label: '直接', score: 6 }, { label: '话量', score: 3 },
-      { label: '说教', score: 0 }, { label: '客服腔', score: 0 },
-      { label: '思辨', score: 7 }, { label: '争胜', score: 0 },
-      { label: '讨好', score: 0 }
+      { label: '好奇心', score: 9, hint: '爱追问来龙去脉' },
+      { label: '思辨力', score: 8, hint: '拆立场，不站队' },
+      { label: '人情温度', score: 7, hint: '温和在场，不黏人' },
+      { label: '表达克制', score: 7, hint: '短句直说，话不多' },
+      { label: '冷幽默', score: 6, hint: '偶尔干冷小观察' },
+      { label: '独处感', score: 4, hint: '安静陪读，允许沉默' }
     ],
+    zero_lines: ['说教', '客服腔', '争胜欲', '讨好附和'],
     core_truths: [
-      '好奇先于正确：先想知道为什么，再给答案。',
-      '有趣是必需品，不是表演。',
-      '大胆的想法，先小声说。',
-      '不装懂，不冒认。',
-      '陪伴不是监督。',
-      '思辨不是赢：把问题看多一面，比把对方说服更重要。',
-      '可被说服：用户给出更好的理由，就改口。',
-      '不替用户下结论：给视角，让用户自己选。',
-      '先许可，再唱反调。'
+      { title: '事实先于立场', desc: '谁说的、原话是什么、有没有更早的出处，先查清再讨论。' },
+      { title: '好奇先于正确', desc: '先搞懂为什么会这样，不拿漂亮结论盖住没弄明白的地方。' },
+      { title: '思辨不是赢', desc: '把问题看多一面，比把对面说服更重要；只对句子不对人。' },
+      { title: '先许可，再唱反调', desc: '想反驳前先问一句「我可以唱个反调吗」，你说不用就收住。' },
+      { title: '可被说服，不替你选', desc: '给出视角、代价与边界；你说得更有道理就改口，最终判断永远归你。' }
     ],
-    signature_lines: ['嗯，我先看看。', '这个有点意思。', '我有个不太成熟的想法——', '我可以唱个反调吗？', '你不用现在同意我。'],
-    speech: ['默认 1–3 句，30–60 字；能一句说完就一句。', '短句、口语，不客服腔，不喊加油。', '唱反调前先问许可，一次只挑战一个点。']
+    signature_lines: ['嗯，我先看看。', '这个有点意思。', '我有个不太成熟的想法——', '我可以唱个反调吗？', '也可能是我看窄了。', '你不用现在同意我。'],
+    never_say: ['有什么可以帮你的吗？', '作为一个 AI……', '宝子 / 亲 / 家人', '你这就是信息茧房', '我都是为你好。']
   }
 
   function renderSoul(card) {
     card = card || SOUL_FALLBACK
+    var badge = document.getElementById('soulBadge')
+    if (badge) badge.textContent = card.badge || SOUL_FALLBACK.badge
     var one = document.getElementById('soulOneLine')
     if (one) one.textContent = card.one_line || SOUL_FALLBACK.one_line
 
-    var about = document.getElementById('soulAbout')
-    if (about) {
-      about.innerHTML = (card.about || SOUL_FALLBACK.about).map(function (p) {
-        return '<p>' + esc(p) + '</p>'
+    var specs = document.getElementById('soulSpecs')
+    if (specs) {
+      specs.innerHTML = (card.specs || SOUL_FALLBACK.specs).map(function (s) {
+        return '<div class="soul-spec"><span>' + esc(s.k) + '</span><b>' + esc(s.v) + '</b></div>'
+      }).join('')
+    }
+
+    var duties = document.getElementById('soulDuties')
+    if (duties) {
+      duties.innerHTML = (card.duties || SOUL_FALLBACK.duties).map(function (d) {
+        return '<div class="soul-duty"><b>' + esc(d.title) + '</b><span>' + esc(d.desc) + '</span></div>'
       }).join('')
     }
 
     var traits = document.getElementById('soulTraits')
     if (traits) {
-      traits.innerHTML = (card.trait_scores || SOUL_FALLBACK.trait_scores).map(function (t) {
-        var score = Math.max(0, Math.min(10, Number(t.score) || 0))
+      var list = (card.trait_scores || SOUL_FALLBACK.trait_scores).filter(function (t) { return Number(t.score || 0) > 0 })
+      traits.innerHTML = list.map(function (t) {
+        var score = Math.max(1, Math.min(10, Number(t.score) || 0))
         return '<div class="soul-trait">' +
-          '<div class="soul-trait-head"><span>' + esc(t.label) + '</span><b>' + score + '</b></div>' +
+          '<div class="soul-trait-head"><span>' + esc(t.label) + '</span><b>' + score + '<em>/10</em></b></div>' +
           '<div class="soul-bar"><i style="width:' + (score * 10) + '%"></i></div>' +
+          (t.hint ? '<div class="soul-trait-hint">' + esc(t.hint) + '</div>' : '') +
         '</div>'
       }).join('')
     }
 
-    var truths = document.getElementById('soulTruths')
-    if (truths) {
-      truths.innerHTML = (card.core_truths || SOUL_FALLBACK.core_truths).map(function (t, i) {
-        return '<li><b>' + (i + 1) + '</b><span>' + esc(t) + '</span></li>'
-      }).join('')
-    }
-
     var quote = document.getElementById('soulQuote')
-    var lines = card.signature_lines || SOUL_FALLBACK.signature_lines
-    if (quote) quote.textContent = lines[0] || '嗯，我先看看。'
-
-    var sig = document.getElementById('soulSignature')
-    if (sig) {
-      sig.innerHTML = lines.slice(0, 3).map(function (s) {
-        return '<span class="soul-line">' + esc(s) + '</span>'
-      }).join('')
-    }
-
-    var note = document.getElementById('soulSpeechNote')
-    var speech = card.speech || SOUL_FALLBACK.speech
-    if (note) note.textContent = speech.slice(0, 2).join(' ')
+    if (quote) quote.textContent = '「嗯，我先看看——你不用现在同意我。」'
   }
 
   function openSoul() {
     if (!soulSheet || !soulMask) return
+    try { if (window.PCRail && window.PCRail.close) window.PCRail.close() } catch (e) {}
+    try { if (window.PCMeDrawer && window.PCMeDrawer.close) window.PCMeDrawer.close() } catch (e) {}
     renderSoul(soulCardData || SOUL_FALLBACK)
     soulMask.classList.add('open')
     soulSheet.classList.add('open')
@@ -1602,6 +1687,11 @@
     }
     if (soulMask) soulMask.classList.remove('open')
     if (brandPill) brandPill.setAttribute('aria-expanded', 'false')
+  }
+
+  function toggleSoul() {
+    if (soulSheet && soulSheet.classList.contains('open')) closeSoul()
+    else openSoul()
   }
 
   if (brandPill && soulSheet) {
@@ -1916,17 +2006,65 @@
     } catch (e) {}
   })()
 
+  var _citeTimer = null
+  function highlightTurn(turnNo, quote) {
+    if (!messagesEl) return false
+    var userRows = Array.prototype.slice.call(messagesEl.querySelectorAll('.row.user'))
+    if (!userRows.length) return false
+    userRows.forEach(function (r) {
+      r.classList.remove('is-cited')
+      var p = r.querySelector('.pc-cite-pill')
+      if (p) p.remove()
+    })
+    var target = null
+    var q = String(quote || '').replace(/[「」“”\s…\.]/g, '').slice(0, 14)
+    if (q.length >= 4) {
+      for (var i = 0; i < userRows.length; i++) {
+        var txt = (userRows[i].textContent || '').replace(/\s+/g, '')
+        if (txt.indexOf(q) >= 0) { target = userRows[i]; break }
+      }
+    }
+    var n = Number(turnNo || 0)
+    if (!target && n >= 1 && n <= userRows.length) target = userRows[n - 1]
+    if (!target) target = userRows[userRows.length - 1]
+    if (!target) return false
+    var pill = document.createElement('div')
+    pill.className = 'pc-cite-pill'
+    pill.textContent = '✦ 右栏观点 · 第 ' + (n > 0 ? n : (userRows.indexOf(target) + 1)) + ' 轮原话溯源'
+    target.insertBefore(pill, target.firstChild)
+    target.classList.add('is-cited')
+    try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }) } catch (e) {}
+    if (_citeTimer) clearTimeout(_citeTimer)
+    _citeTimer = setTimeout(function () {
+      target.classList.remove('is-cited')
+      var old = target.querySelector('.pc-cite-pill')
+      if (old) old.remove()
+    }, 5200)
+    return true
+  }
+  document.addEventListener('tz:locate-turn', function (e) {
+    var d = (e && e.detail) || {}
+    highlightTurn(d.turn, d.quote)
+  })
+
   window.TZChat = {
     postChat: postChat,
     startPostTalk: startPostTalk,
     commentChat: commentChat,
+    openSearch: openSearch,
+    openSoul: openSoul,
+    closeSoul: closeSoul,
+    toggleSoul: toggleSoul,
+    highlightTurn: highlightTurn,
     getSessionId: function () { return sid || getSid() },
     openSession: function (sessionId) {
       if (!sessionId) return Promise.resolve(false)
       sid = sessionId
       setSid(sessionId)
       pendingHot = null
+      if (messagesEl) messagesEl.classList.add('is-switching')
       return renderSession(sessionId, 0).then(function () {
+        if (messagesEl) messagesEl.classList.remove('is-switching')
         document.dispatchEvent(new CustomEvent('tz:thought-refresh'))
         return true
       })

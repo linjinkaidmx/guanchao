@@ -7,9 +7,9 @@ import paramiko
 
 HOST = "134.175.43.105"
 USER = "ubuntu"
-LOCAL_ROOT = r"E:\tongzhou\backend"
-REMOTE_ROOT = "/home/ubuntu/tongzhou/backend"
-LOG_PATH = r"E:\tongzhou\backend\_deploy_debate.log"
+LOCAL_ROOT = r"E:\guanchao\backend"
+REMOTE_ROOT = "/home/ubuntu/guanchao/backend"
+LOG_PATH = r"E:\guanchao\backend\_deploy_guanchao.log"
 
 FILES = [
     ("static/pc/favicon.ico", "static/pc/favicon.ico"),
@@ -31,6 +31,9 @@ FILES = [
     ("static/m/img/apple-touch-icon.png", "static/m/img/apple-touch-icon.png"),
     ("static/pc/index.html", "static/pc/index.html"),
     ("static/pc/me.html", "static/pc/me.html"),
+    ("static/pc/me-study.css", "static/pc/me-study.css"),
+    ("static/pc/me.js", "static/pc/me.js"),
+    ("static/m/me.html", "static/m/me.html"),
     ("static/pc/hot.html", "static/pc/hot.html"),
     ("static/pc/post.html", "static/pc/post.html"),
     ("static/pc/pc.css", "static/pc/pc.css"),
@@ -45,7 +48,16 @@ FILES = [
     ("static/pc/story-reader.js", "static/pc/story-reader.js"),
     ("static/pc/pc.js", "static/pc/pc.js"),
     ("static/m/index.html", "static/m/index.html"),
+    ("static/m/m-profile.css", "static/m/m-profile.css"),
+    ("static/m/story-reader.css", "static/m/story-reader.css"),
     ("static/m/chat.js", "static/m/chat.js"),
+    ("static/m/story-reader.js", "static/m/story-reader.js"),
+    ("static/m/m-study.css", "static/m/m-study.css"),
+    ("static/m/m-shell.js", "static/m/m-shell.js"),
+    ("static/m/m-debate.js", "static/m/m-debate.js"),
+    ("static/m/img/kanshan-host.png", "static/m/img/kanshan-host.png"),
+    ("static/m/img/life-puppet.png", "static/m/img/life-puppet.png"),
+    ("static/m/img/structure-puppet.png", "static/m/img/structure-puppet.png"),
     ("static/m/kanshan-pet.css", "static/m/kanshan-pet.css"),
     ("static/m/kanshan-pet-v5.js", "static/m/kanshan-pet-v5.js"),
     ("static/m/img/kanshan-hot-scroll.png", "static/m/img/kanshan-hot-scroll.png"),
@@ -71,16 +83,21 @@ FILES = [
     ("stance_library.py", "stance_library.py"),
     ("skill_loader.py", "skill_loader.py"),
     ("debate_engine.py", "debate_engine.py"),
-    ("../.claude/skills/post-talk/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/post-talk/SKILL.md"),
-    ("../.claude/skills/comment-coach/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/comment-coach/SKILL.md"),
-    ("../.claude/skills/debate-side/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/debate-side/SKILL.md"),
-    ("../.claude/skills/debate-judge/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/debate-judge/SKILL.md"),
-    ("../.claude/skills/thinking-lens/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/thinking-lens/SKILL.md"),
+    ("../.claude/skills/post-talk/SKILL.md", "/home/ubuntu/guanchao/.claude/skills/post-talk/SKILL.md"),
+    ("../.claude/skills/comment-coach/SKILL.md", "/home/ubuntu/guanchao/.claude/skills/comment-coach/SKILL.md"),
+    ("../.claude/skills/debate-side/SKILL.md", "/home/ubuntu/guanchao/.claude/skills/debate-side/SKILL.md"),
+    ("../.claude/skills/debate-judge/SKILL.md", "/home/ubuntu/guanchao/.claude/skills/debate-judge/SKILL.md"),
+    ("../.claude/skills/thinking-lens/SKILL.md", "/home/ubuntu/guanchao/.claude/skills/thinking-lens/SKILL.md"),
     ("opinion.py", "opinion.py"),
-    ("../.claude/skills/opinion-distill/SKILL.md", "/home/ubuntu/tongzhou/.claude/skills/opinion-distill/SKILL.md"),
+    ("../.claude/skills/opinion-distill/SKILL.md", "/home/ubuntu/guanchao/.claude/skills/opinion-distill/SKILL.md"),
     ("static/pc/pc-opinion.css", "static/pc/pc-opinion.css"),
     ("static/pc/pc-opinion.js", "static/pc/pc-opinion.js"),
+    ("static/pc/debate-stage.css", "static/pc/debate-stage.css"),
+    ("static/pc/debate-stage.js", "static/pc/debate-stage.js"),
+    ("static/pc/zhihu-theme.css", "static/pc/zhihu-theme.css"),
+    ("static/m/zhihu-theme.css", "static/m/zhihu-theme.css"),
     ("hot_board.py", "hot_board.py"),
+    ("soul_default.json", "soul_default.json"),
     ("watch.py", "watch.py"),
     ("hot_match.py", "hot_match.py"),
     ("notes_collect.py", "notes_collect.py"),
@@ -113,11 +130,11 @@ def main():
         client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         client.connect(HOST, 22, username=USER, password=pwd, timeout=20)
         lines.append("connected")
-        client.exec_command("mkdir -p /home/ubuntu/tongzhou/.claude/skills/post-talk /home/ubuntu/tongzhou/.claude/skills/comment-coach /home/ubuntu/tongzhou/.claude/skills/debate-side /home/ubuntu/tongzhou/.claude/skills/debate-judge /home/ubuntu/tongzhou/.claude/skills/thinking-lens", timeout=20)[1].read()
+        client.exec_command("mkdir -p /home/ubuntu/guanchao/.claude/skills/post-talk /home/ubuntu/guanchao/.claude/skills/comment-coach /home/ubuntu/guanchao/.claude/skills/debate-side /home/ubuntu/guanchao/.claude/skills/debate-judge /home/ubuntu/guanchao/.claude/skills/thinking-lens /home/ubuntu/guanchao/.claude/skills/opinion-distill", timeout=20)[1].read()
 
         # 上传前先把线上 py + skill 打包留底（保留最近 5 份），出问题可直接解包回滚
         backup_cmd = (
-            "cd /home/ubuntu/tongzhou && mkdir -p .deploy_backup && "
+            "cd /home/ubuntu/guanchao && mkdir -p .deploy_backup && "
             "tar -czf .deploy_backup/backend_$(date +%Y%m%d_%H%M%S).tar.gz "
             "backend/*.py backend/*.json .claude/skills 2>/dev/null; "
             "ls -1t .deploy_backup/backend_*.tar.gz 2>/dev/null | tail -n +6 | xargs -r rm -f; "
@@ -138,7 +155,7 @@ def main():
         sftp.close()
 
         cleanup_cmd = (
-            "cd /home/ubuntu/tongzhou/backend/static && "
+            "cd /home/ubuntu/guanchao/backend/static && "
             "rm -rf index.html assets cm companions teachers tours _shots "
             "chart.umd.js highlight.min.js hljs_github.min.css "
             "kanshan-phone.png kanshan-reader.png pc/kanshan-pet-v4.js"
@@ -147,14 +164,14 @@ def main():
         lines.append("cleanup=legacy-static-removed")
         print(lines[-1])
 
-        seed_cmd = "cd /home/ubuntu/tongzhou/backend && python3 comment_seed.py"
+        seed_cmd = "cd /home/ubuntu/guanchao/backend && python3 comment_seed.py"
         stdin, stdout, stderr = client.exec_command(seed_cmd, timeout=30)
         seed_out = stdout.read().decode("utf-8", "ignore").strip()
         seed_err = stderr.read().decode("utf-8", "ignore").strip()
         lines.append(f"seed={seed_out} {seed_err}")
         print(lines[-1])
 
-        cmd = "sudo systemctl restart tongzhou.service && sleep 3 && curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8141/api/hot?period=live\\&limit=1"
+        cmd = "sudo systemctl restart guanchao.service && sleep 3 && curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8141/api/hot?period=live\\&limit=1"
         stdin, stdout, stderr = client.exec_command(cmd, timeout=40)
         out = stdout.read().decode("utf-8", "ignore").strip()
         err = stderr.read().decode("utf-8", "ignore").strip()

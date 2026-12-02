@@ -290,6 +290,36 @@ def login(req: LoginRequest, request: Request):
     return {"ok": True, "userId": nickname, "account_id": profile['id'], "token": token}
 
 
+@app.post("/api/account/guest")
+def guest_login(payload: dict, request: Request):
+    """为首次访问的体验用户签发独立临时访客账号，避免多评委并发评审互相污染会话。"""
+    ip = _client_ip(request)
+    if not quota.window_allow("guest:" + ip, 20, 3600):
+        return {"ok": False, "error": "创建访客会话过于频繁，请稍后再试"}
+    req = payload or {}
+    client_id = str(req.get("client_id") or "").strip()[:64]
+    sec = __import__("secrets")
+    profile = None
+    nickname = ""
+    for _ in range(5):
+        cand = "观潮访客" + sec.token_hex(3)
+        if db.find_profile_by_nickname(cand):
+            continue
+        salt = auth.gen_salt()
+        raw_pw = sec.token_urlsafe(18)
+        password_hash = auth.hash_password(raw_pw, salt)
+        auth_nonce = sec.token_hex(16)
+        backup = auth.gen_backup_code()
+        recovery_hash = auth.hash_password(auth.norm_backup(backup), salt)
+        profile = db.create_profile(cand, password_hash, salt, auth_nonce, recovery_hash, client_id)
+        nickname = cand
+        break
+    if not profile:
+        return {"ok": False, "error": "暂时无法创建访客会话，请重试"}
+    token = auth.make_token(profile)
+    return {"ok": True, "userId": nickname, "account_id": profile["id"], "token": token, "guest": True}
+
+
 @app.post("/api/account/verify")
 def verify(req: VerifyRequest):
     profile = auth.parse_token(req.token)
@@ -557,6 +587,7 @@ def health():
             "story_verify": slot_info(service.STORY_VERIFY_SLOT),
             "asr": {"provider": "ark", "model": service.ASR_MODEL, "thinking": False},
         },
+        "debate_cache": debate_engine.prewarm_status(),
     }
 
 
@@ -2320,8 +2351,8 @@ def _roundtable_fallback(topic: str, summary: str = "") -> dict:
     m = _roundtable_motif(topic, summary)
     raw_acts = [
         ("钩子：谁先疼", [
-            ("host", "先不问谁对。就问一句：这条「%(title)s」如果真落地，最先被改变的是谁的一天？", 2),
-            ("life", "我先看人。%(scene)s，今天会因此多付什么？不是抽象的对错，是这个人手里的时间、钱、机会。", 2),
+            ("host", "正方「温言」主张：先看%(who)s今天要扛的具体代价；反方「执尺」主张：先看%(rule)s能不能长期站住。", 2),
+            ("life", "我先从具体的人看起。%(scene)s，今天会因此多付什么？不是抽象的对错，是这个人手里的时间、钱、机会。", 2),
             ("structure", "我先看前提。你说的这个代价，是个例，还是规则必然？个例能让人疼，不能直接推出制度。", 2),
             ("life", "那你说，%(who)s%(stake_verb)s的时候，谁来接这个代价？你拿整体说事，这个人可是具体的。", 3),
             ("structure", "我接这个代价。但解决代价要看%(rule)s怎么改，不是把每一个不舒服都当成规则错了。", 2),
@@ -2344,7 +2375,7 @@ def _roundtable_fallback(topic: str, summary: str = "") -> dict:
             ("structure", "那我也问你：如果按你说的改，结果让更多人%(other_cost)s，你认不认？", 4),
             ("life", "你别偷换。现在说的是这个人，不是所有人。", 5),
             ("structure", "你才在偷换。你用一个具体人，换掉了所有看不见的人。", 5),
-            ("host", "停。你们现在都在赢，没有人在回答。生活派，你在护一个人；结构派，你在护一套规则。可你们都没说清：这条规则的代价，到底该由谁承担？", 1),
+            ("host", "停。你们现在都在赢，没有人在回答。温言，你在护一个人；执尺，你在护一套规则。可你们都没说清：这条规则的代价，到底该由谁承担？", 1),
         ]),
         ("下潜：代价该谁接", [
             ("life", "我真正怕的，是%(who)s连说‘不’的资格都没有。不是他没道理，是他没得选。", 2),
@@ -2442,22 +2473,44 @@ def debate_save(payload: dict):
 
 
 @app.post("/api/roundtable/script")
-def roundtable_script(payload: dict):
+def roundtable_script(payload: dict, request: Request):
     """为一场两人辩论生成 4 幕、24 到 32 句的剧本；只编剧，不落库、不做结论。"""
-    topic = " ".join(str((payload or {}).get("topic") or "").split())[:100]
+    req = payload or {}
+    profile = auth.parse_token(str(req.get("token") or ""))
+    if not profile:
+        return {"ok": False, "error": "请先登录"}
+    ip = _client_ip(request)
+    topic = " ".join(str(req.get("topic") or "").split())[:100]
     if not topic:
         return {"ok": False, "error": "缺少讨论对象"}
-    summary = " ".join(str((payload or {}).get("summary") or "").split())[:700]
-    url = str((payload or {}).get("url") or "")[:300]
+    summary = " ".join(str(req.get("summary") or "").split())[:700]
+    url = str(req.get("url") or "")[:300]
+    refresh = bool(req.get("refresh"))
     fallback = _roundtable_fallback(topic, summary)
     if service.MOCK:
         return fallback
 
-    # 优先走双席思辨引擎：debate-judge 出题调度，debate-side 按一辩到四辩生成；
+    # 优先命中热榜预热/历史辩论缓存（毫秒级秒开台，不消耗高开销模型配额）
+    if not refresh:
+        cached = debate_engine.get_cached_debate(topic)
+        if cached:
+            if not quota.window_allow("debate_cached:" + ip, 60, 600):
+                return {"ok": False, "error": "请求太频繁了，稍等片刻再看"}
+            return cached
+
+    if not quota.window_allow("debate:" + profile["nickname"], 6, 600) or not quota.window_allow("debate_ip:" + ip, 12, 600):
+        return {"ok": False, "error": "开台太频繁了，稍等几分钟再来下一场"}
+
+    # 优先走双席思辨引擎（含同题单飞合流与缓存写入）：debate-judge 出题调度，debate-side 按一辩到四辩生成；
     # 任何环节失败即返回 None，往下回退到单模型剧本，保证不黑屏。
     try:
-        engine = debate_engine.build_debate(
-            {"title": topic, "summary": summary}, summary=summary, url=url, budget=48)
+        engine = debate_engine.build_debate_cached(
+            {"title": topic, "summary": summary},
+            summary=summary,
+            url=url,
+            budget=48,
+            use_cache=not refresh,
+        )
         if engine and engine.get("acts"):
             return engine
         log.warning("debate engine returned empty, fallback to single-model script")
@@ -2470,20 +2523,20 @@ def roundtable_script(payload: dict):
         "补充资料：" + (summary or "（只有标题，没有正文摘要）") + "\n"
         "链接：" + (url or "（无）") + "\n\n"
         "四幕固定结构：\n"
-        "1. 钩子：刘看山问‘谁最先被改变’，生活派讲一个具体人，结构派拆前提。\n"
+        "1. 钩子：刘看山问‘谁最先被改变’，温言讲一个具体人，执尺拆前提。\n"
         "2. 对撞：两边直接抓对方上一句的漏洞，上具体证据，情绪升到 3 到 4。\n"
         "3. 越界：开始出现‘你没在场’‘你拿个案替代规则’，接近互相扣帽子；刘看山在最后打断。\n"
         "4. 下潜：两边放下情绪，回答‘你真正怕什么’‘什么证据能改变你’；刘看山留一个问题收束。\n\n"
         "只输出 JSON，不要 Markdown：\n"
         '{"acts":[{"title":"钩子：谁先疼","lines":['
-        '{"role":"host","text":"刘看山开场，30到55字，不站队","heat":2},'
-        '{"role":"life","text":"生活派，45到75字，具体人/具体代价","heat":2},'
-        '{"role":"structure","text":"结构派，45到75字，拆前提/规则/证据","heat":2}'
+        '{"role":"host","text":"刘看山开场，用一句话点明正反两方对立主张（格式：正方「温言」主张：…；反方「执尺」主张：…。），40到85字，不站队","heat":2},'
+        '{"role":"life","text":"温言，45到75字，具体人/具体代价","heat":2},'
+        '{"role":"structure","text":"执尺，45到75字，拆前提/规则/证据","heat":2}'
         ']} ...共4幕]}\n\n'
         "硬要求：\n"
         "1. 总句数 24 到 32；每幕 6 到 9 句；只允许 host / life / structure 三种角色。\n"
         "2. 每句 45 到 75 个汉字，2 到 3 句，不要写论文；一轮只打一个点。\n"
-        "3. 生活派先看具体人的时间、钱、机会、退路；结构派先看前提、规则、激励、证据、反例。\n"
+        "3. 温言先看具体人的时间、钱、机会、退路；执尺先看前提、规则、激励、证据、反例。\n"
         "4. 第三幕必须出现真实的火气，但不能侮辱、不能贴身份标签、不能人身攻击。\n"
         "5. 刘看山只做四件事：开场、命名双方在护什么、要求同一个深层问题、收束；每场最多打断一次。\n"
         "6. 不虚构数字、人名、机构、新闻细节；资料不足就用「从标题看」。\n"
@@ -2505,7 +2558,7 @@ def roundtable_script(payload: dict):
             acts = _normalize_roundtable_acts(data.get("acts") if isinstance(data, dict) else None)
             if acts:
                 flat = [line for act in acts for line in act["lines"]]
-                return {
+                model_res = {
                     "ok": True,
                     "topic": topic[:36],
                     "acts": acts,
@@ -2516,6 +2569,8 @@ def roundtable_script(payload: dict):
                     "life": next((x["text"] for x in flat if x["role"] == "life"), ""),
                     "structure": next((x["text"] for x in flat if x["role"] == "structure"), ""),
                 }
+                debate_engine.put_cached_debate(topic, model_res)
+                return model_res
             log.warning("roundtable acts invalid from %s", slot.get("model"))
         except Exception as exc:
             log.warning("roundtable script failed on %s/%s: %s",
@@ -4739,3 +4794,14 @@ try:
     _watch.start_scheduler()
 except Exception:
     log.exception("watch scheduler start failed")
+
+try:
+    # 热榜前 5 条双席辩论剧本后台预热：启动 6 秒后开始，每 30 分钟补齐新榜，实现热榜秒开台。
+    debate_engine.start_prewarm_scheduler(
+        lambda: (hot_board.get_board("live", 12).get("board") or []),
+        top_n=5,
+        initial_delay=6,
+        interval_sec=1800,
+    )
+except Exception:
+    log.exception("debate prewarm scheduler start failed")

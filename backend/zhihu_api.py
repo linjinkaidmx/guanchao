@@ -882,7 +882,7 @@ def pdf_upload(file_bytes: bytes, filename: str = "material.pdf") -> str:
     if not secret:
         log.warning("zhihu pdf upload: no access secret")
         return ""
-    boundary = "----tongzhou" + uuid.uuid4().hex
+    boundary = "----guanchao" + uuid.uuid4().hex
     safe_name = os.path.basename(filename or "material.pdf").replace('"', "_").replace("\r", "").replace("\n", "")[:120]
     if not safe_name.lower().endswith(".pdf"):
         safe_name += ".pdf"

@@ -1,7 +1,7 @@
 /* 刘看山 · 手机端对话（文字 + 按住说话）· 独立单页，复用后端 /api/companion/chat */
 (function () {
   'use strict'
-  var API = window.TZ_BASE || '' // 同源
+  var API = window.TZ_BASE || (location.pathname.indexOf('/guanchao') === 0 ? '/guanchao' : '') // 同源
   var LS_TOKEN = 'zhiyi_account_token'
   var LS_SID = 'zhiyi_m_chat_sid'
   var micEl = document.getElementById('btnMic')
@@ -41,6 +41,12 @@
   var searchSeq = 0
   var searchItems = []
   var pendingHot = null
+  var commentSession = 0
+  var commentPid = 0
+  var commentDone = false
+  var postTalkSession = 0
+  var postTalkPid = 0
+  var postTalkDone = false
   var HOT_LABEL = { live: '实时热榜', today: '今日榜', week: '本周榜', month: '本月榜', year: '年度榜' }
   try {
     var _hsp = new URLSearchParams(location.search)
@@ -58,6 +64,10 @@
   } catch (e) { pendingHot = null }
 
   function setThinking(on) {
+    var topSoul = document.getElementById('pcTopSoul')
+    var topSoulName = document.getElementById('pcTopSoulName')
+    if (topSoul) topSoul.classList.toggle('thinking', !!on)
+    if (topSoulName) topSoulName.textContent = on ? '刘看山 · 思考中' : '刘看山 · 性格卡'
     if (!brandPill || !brandName) return
     brandPill.classList.toggle('thinking', !!on)
     brandName.textContent = on ? '正在思考中' : '刘看山'
@@ -69,15 +79,23 @@
   function getSid() { try { return localStorage.getItem(LS_SID) || '' } catch (e) { return '' } }
   function setSid(s) { sid = s || ''; try { localStorage.setItem(LS_SID, sid) } catch (e) {} }
 
-  // 演示入口：无登录态时自动用 demo 登录，保证这屏能直接聊起来
+  // 演示入口：无登录态时优先复用共享单飞访客登录，避免多脚本并发重复登录或多人串号
   function ensureLogin() {
     if (getToken()) return Promise.resolve(true)
-    return fetch(API + '/api/account/login', {
+    if (window.PCEnsureLogin) return window.PCEnsureLogin()
+    var cid = 'm-' + Date.now()
+    return fetch(API + '/api/account/guest', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ nickname: 'demo', password: 'demo1234', client_id: 'm-' + Date.now() })
+      body: JSON.stringify({ client_id: cid })
     }).then(function (r) { return r.json() }).then(function (d) {
       if (d && d.ok && d.token) { setToken(d.token); return true }
-      return false
+      return fetch(API + '/api/account/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: 'demo', password: 'demo1234', client_id: cid })
+      }).then(function (r2) { return r2.json() }).then(function (d2) {
+        if (d2 && d2.ok && d2.token) { setToken(d2.token); return true }
+        return false
+      })
     }).catch(function () { return false })
   }
 
@@ -128,6 +146,28 @@
       period: pendingHot.period,
       rank: pendingHot.rank
     }
+  }
+
+  // 把当前讨论对象交给刘看山：手动点他时能直接开一场辩论
+  function rememberDebateTopic(ctx) {
+    if (!ctx || !String(ctx.title || '').trim()) return
+    var topic = {
+      title: String(ctx.title).trim(),
+      url: ctx.url ? String(ctx.url) : '',
+      summary: ctx.summary ? String(ctx.summary) : ''
+    }
+    window.TZDebateTopic = topic
+    if (window.TZKanshanPet && window.TZKanshanPet.setTopic) window.TZKanshanPet.setTopic(topic)
+  }
+
+  function offerDebateSoon(ctx, delay) {
+    if (!ctx || !String(ctx.title || '').trim()) return
+    rememberDebateTopic(ctx)
+    setTimeout(function () {
+      if (window.TZKanshanPet && window.TZKanshanPet.offerDebate) {
+        window.TZKanshanPet.offerDebate(window.TZDebateTopic || ctx)
+      }
+    }, delay == null ? 1300 : delay)
   }
 
   // ---------- 渲染 ----------
@@ -232,21 +272,36 @@
     row.appendChild(b)
     if (cardsFirst && mm && mm.cards && mm.cards.length) renderCards(mm.cards, meta && meta.id)
     messagesEl.appendChild(row)
+    if (role === 'user' && window.PCProfile && window.PCProfile.markStale) window.PCProfile.markStale()
     if (ts) lastTs = Number(ts) || lastTs
     if (!selecting) scrollDown()
     if (!cardsFirst && mm && mm.cards && mm.cards.length) renderCards(mm.cards, meta && meta.id)
     return b
   }
 
+  var _typingTimer = null
   function addTyping() {
+    removeTyping()
     var row = document.createElement('div')
-    row.className = 'row ai'
+    row.className = 'row ai is-thinking'
     row.id = '__typing'
-    row.innerHTML = '<div class="bubble"><span class="typing"><i></i><i></i><i></i></span></div>'
+    row.innerHTML = '<div class="bubble"><span class="typing"><i></i><i></i><i></i></span><span class="typing-stage">看山正在核对原帖与评论立场…</span></div>'
     messagesEl.appendChild(row)
     scrollDown()
+    var hints = ['看山正在核对原帖与评论立场…', '正在拆解双方前提与证据边界…', '正在组织追问，马上回复…']
+    var idx = 0
+    _typingTimer = setInterval(function () {
+      var el = document.querySelector('#__typing .typing-stage')
+      if (!el) { clearInterval(_typingTimer); _typingTimer = null; return }
+      idx = Math.min(hints.length - 1, idx + 1)
+      el.textContent = hints[idx]
+    }, 3000)
   }
-  function removeTyping() { var t = document.getElementById('__typing'); if (t) t.remove() }
+  function removeTyping() {
+    if (_typingTimer) { clearInterval(_typingTimer); _typingTimer = null }
+    var t = document.getElementById('__typing')
+    if (t) t.remove()
+  }
 
   // ---------- 时间分隔：参考图里那种居中的小字 ----------
   function pad2(n) { return n < 10 ? '0' + n : '' + n }
@@ -353,6 +408,7 @@
     if (pendingHot) {
       opts.hot = pendingHotPayload()
       opts.hot_intent = askValue || 'other'
+      pendingHot.motif = (askValue === 'personal' || askValue === 'opine') ? askValue : 'other'
       pendingHot.asked = true
     }
     sendRaw(text, opts)
@@ -554,23 +610,36 @@
   updateSelectBar()
 
   // ---------- 搜索历史 ----------
+  var searchMask = document.getElementById('searchMask')
+  var searchEsc = document.getElementById('searchEsc')
+  var searchHints = document.getElementById('searchHints')
+
   function searchVisible() { return searchPage.classList.contains('open') }
+
+  function syncSearchChrome() {
+    var hasQ = !!((searchInput && searchInput.value) || '').trim()
+    if (searchClear) searchClear.hidden = !hasQ
+    if (searchHints) searchHints.hidden = hasQ
+  }
 
   function openSearch() {
     if (selecting) exitSelect()
     closeMenu()
     closeSoul()
+    if (searchMask) searchMask.classList.add('open')
     searchPage.classList.add('open')
     searchPage.setAttribute('aria-hidden', 'false')
     searchInput.value = ''
     searchItems = []
+    syncSearchChrome()
     renderSearchResults()
     setSearchScope('all')
-    setTimeout(function () { searchInput.focus() }, 80)
+    setTimeout(function () { searchInput.focus() }, 60)
   }
   function closeSearch() {
     searchPage.classList.remove('open')
     searchPage.setAttribute('aria-hidden', 'true')
+    if (searchMask) searchMask.classList.remove('open')
     searchInput.blur()
     if (searchAbort) { try { searchAbort.abort() } catch (e) {} searchAbort = null }
   }
@@ -595,18 +664,19 @@
   function renderSearchResults() {
     searchResults.innerHTML = ''
     var query = (searchInput.value || '').trim()
+    syncSearchChrome()
     var has = searchItems.length > 0
     searchEmpty.classList.toggle('show', !!query && !has)
     searchResults.style.display = has ? 'flex' : 'none'
     if (!query) {
-      searchMeta.textContent = '搜索你说过的话，或看山回过的内容。'
+      searchMeta.textContent = '输入关键词搜索对话'
       return
     }
     if (!has) {
-      searchMeta.textContent = '换个词试试'
+      searchMeta.textContent = '未找到匹配记录'
       return
     }
-    searchMeta.textContent = '找到 ' + searchItems.length + ' 条相关消息'
+    searchMeta.textContent = '找到 ' + searchItems.length + ' 条相关记录'
     searchItems.forEach(function (item) {
       var btn = document.createElement('button')
       btn.type = 'button'
@@ -615,16 +685,17 @@
       btn.innerHTML =
         '<div class="search-item-top">' +
           '<span class="search-who ' + (item.role === 'assistant' ? 'ai' : '') + '">' + esc(who) + '</span>' +
+          '<span class="search-session">' + esc(item.session_title || '书房对话') + '</span>' +
           '<span class="search-when">' + esc(searchTime(item.created_at)) + '</span>' +
         '</div>' +
-        '<div class="search-snippet">' + markSnippet(item.snippet || '', query) + '</div>' +
-        '<div class="search-session">来自：' + esc(item.session_title || '未命名对话') + '</div>'
+        '<div class="search-snippet">' + markSnippet(item.snippet || '', query) + '</div>'
       btn.addEventListener('click', function () { jumpToSearch(item) })
       searchResults.appendChild(btn)
     })
   }
   function runSearch() {
     var query = (searchInput.value || '').trim()
+    syncSearchChrome()
     if (!query) {
       searchItems = []
       renderSearchResults()
@@ -633,7 +704,7 @@
     if (searchAbort) { try { searchAbort.abort() } catch (e) {} }
     searchAbort = window.AbortController ? new AbortController() : null
     var seq = ++searchSeq
-    searchMeta.textContent = '正在搜索…'
+    searchMeta.textContent = '正在检索…'
     searchEmpty.classList.remove('show')
     searchResults.style.display = 'none'
     fetch(API + '/api/companion/messages/search', {
@@ -685,14 +756,29 @@
       setTimeout(function () { row.classList.remove('search-hit') }, 3800)
     }, 80)
   }
-  document.getElementById('btnSearch').addEventListener('click', openSearch)
-  searchBack.addEventListener('click', closeSearch)
-  searchClear.addEventListener('click', function () {
+  var btnSearch = document.getElementById('btnSearch')
+  if (btnSearch) btnSearch.addEventListener('click', openSearch)
+  if (searchBack) searchBack.addEventListener('click', closeSearch)
+  if (searchEsc) searchEsc.addEventListener('click', closeSearch)
+  if (searchMask) searchMask.addEventListener('click', closeSearch)
+  if (searchClear) searchClear.addEventListener('click', function () {
     searchInput.value = ''
     searchItems = []
     renderSearchResults()
     searchInput.focus()
   })
+  if (searchHints) {
+    searchHints.addEventListener('click', function (e) {
+      var chip = e.target && e.target.closest ? e.target.closest('.search-hint-chip') : null
+      if (!chip) return
+      var q = chip.getAttribute('data-q') || ''
+      if (!q) return
+      searchInput.value = q
+      syncSearchChrome()
+      runSearch()
+      searchInput.focus()
+    })
+  }
   document.getElementById('searchAll').addEventListener('click', function () {
     setSearchScope('all'); runSearch()
   })
@@ -700,8 +786,9 @@
     setSearchScope('current'); runSearch()
   })
   searchInput.addEventListener('input', function () {
+    syncSearchChrome()
     if (searchTimer) clearTimeout(searchTimer)
-    searchTimer = setTimeout(runSearch, 280)
+    searchTimer = setTimeout(runSearch, 240)
   })
   searchInput.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') closeSearch()
@@ -714,12 +801,40 @@
     if (list.length) renderStoryCards(list)
   }
 
+  // ---------- 评论争议卡：只勾好奇心，不把立场摊在卡上 ----------
+  function renderCommentCard(c) {
+    var pid = c.post_id || c.id
+    if (!pid) return
+    var card = document.createElement('div')
+    card.className = 'story-card comment-card'
+    var n = Number(c.sample_n || 0)
+    var total = Number(c.comment_total || 0)
+    var countText = total ? (total + ' 条评论') : (n ? (n + ' 条样本') : '')
+    card.innerHTML =
+      '<div class="cc-top"><span class="cc-kicker"><i></i>评论区吵起来了</span>' +
+        (countText ? '<span class="cc-count">' + esc(countText) + '</span>' : '') +
+      '</div>' +
+      '<div class="cc-title">' + esc(c.title || '这条帖子') + '</div>' +
+      (c.post_summary ? '<div class="cc-sum">看山：' + esc(c.post_summary) + '</div>' : '') +
+      (c.conflict_focus ? '<div class="cc-focus"><span>他们在争</span>' + esc(c.conflict_focus) + '</div>' : '') +
+      '<div class="cc-foot"><span class="cc-pill">' + (Number(c.stance_count || 0) || '几') + ' 方在争</span>' +
+        '<span class="cc-cta">' + esc(c.cta || '进去看看他们吵什么') + ' <span>›</span></span></div>'
+    card.addEventListener('click', function () { openStory(pid, { comment: true }) })
+    messagesEl.appendChild(card)
+    if (window.TZKanshanPet && window.TZKanshanPet.alert) window.TZKanshanPet.alert()
+    scrollDown()
+  }
+
   // ---------- 知乎帖子卡片（站内阅读器入口） ----------
   function renderStoryCards(cards) {
     ;(cards || []).forEach(function (c) {
       var pid = c.post_id || c.id
       var srcUrl = (c.source_url || c.url || '').trim()
       if (!pid && !srcUrl) return
+      if (c.type === 'comment') {
+        renderCommentCard(c)
+        return
+      }
       var card = document.createElement('div')
       card.className = 'story-card' + (c.shared ? ' shared' : '')
       var quote = (c.quote || '').trim()
@@ -741,6 +856,7 @@
         if (pid) { openStory(pid); return }
         try { window.open(srcUrl, '_blank', 'noopener,noreferrer') } catch (e) {}
       })
+      rememberDebateTopic({ title: c.title || '这条帖子', url: srcUrl, summary: summary })
       var fb = card.querySelector('.sc-fb')
       if (fb) fb.addEventListener('click', function (e) {
         e.preventDefault()
@@ -779,7 +895,7 @@
     scrollDown()
   }
 
-  function openStory(pid) {
+  function openStory(pid, opts) {
     try {
       fetch(API + '/api/story/read', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -787,10 +903,103 @@
       })
     } catch (e) {}
     if (window.TZStoryReader && window.TZStoryReader.open) {
-      window.TZStoryReader.open(pid)
+      if (opts && opts.comment && window.TZStoryReader.openComment) {
+        window.TZStoryReader.openComment(pid)
+      } else {
+        window.TZStoryReader.open(pid)
+      }
       return
     }
     location.href = (window.TZ_BASE||'') + '/m/post.html?id=' + encodeURIComponent(pid)
+  }
+
+  // ---------- 看完评论回对话：先问一句，不按 A/B/C 分按钮 ----------
+  function commentChat(pid) {
+    pid = Number(pid) || 0
+    if (!pid || !getToken()) return Promise.resolve(null)
+    return ensureSession().then(function (s) {
+      sid = s || sid
+      addTyping()
+      setThinking(true)
+      return fetch(API + '/api/comment/start', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: getToken(), session_id: sid || '', character: 'default', post_id: pid })
+      }).then(function (r) { return r.json() }).then(function (d) {
+        removeTyping()
+        setThinking(false)
+        if (!d || !d.ok) {
+          addMsg('assistant', (d && d.error) || '这条评论还没准备好，等下再试。', Date.now())
+          return null
+        }
+        commentSession = Number(d.session_id || 0)
+        commentPid = pid
+        commentDone = false
+        pendingHot = null
+        addSep(sepText(Date.now(), lastTs))
+        var b = addMsg('assistant', d.message || '你看完这些评论，是什么看法？', Date.now(), {
+          id: d.assistant_message_id || 0,
+          session_id: sid || '',
+          kind: 'comment_open',
+          comment_session_id: commentSession,
+          post_id: pid
+        })
+        if (b) b.closest('.row').dataset.commentSession = String(commentSession)
+        return d
+      })
+    }).catch(function () {
+      removeTyping()
+      setThinking(false)
+      addMsg('assistant', '刚才没连上，再看一眼评论，等下跟我说也行。', Date.now())
+      return null
+    })
+  }
+
+  function sendCommentTurn(text, opts) {
+    if (sending || !commentSession) return
+    sending = true
+    setThinking(true)
+    document.dispatchEvent(new CustomEvent('tz:chat-thinking'))
+    refreshSendBtn()
+    addTyping()
+    ensureSession().then(function (s) {
+      if (s) sid = s
+      return fetch(API + '/api/comment/turn', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: getToken(), session_id: commentSession, chat_session_id: sid || '',
+          character: 'default', text: text
+        })
+      })
+    }).then(function (r) { return r.json() }).then(function (d) {
+      removeTyping()
+      if (!d || !d.ok) {
+        addMsg('assistant', (d && d.error) || '刚才没接住，再说一句我继续听。', Date.now())
+        return
+      }
+      var userRow = opts && opts.user_row ? opts.user_row.closest('.row') : null
+      if (userRow && d.user_message_id) userRow.dataset.id = String(d.user_message_id)
+      if (d.reply) {
+        addMsg('assistant', d.reply, Date.now(), {
+          id: d.assistant_message_id || 0,
+          session_id: sid || '',
+          kind: d.done ? 'comment_analysis' : 'comment_turn',
+          post_id: commentPid
+        })
+      }
+      if (d.done) {
+        commentDone = true
+        commentSession = 0
+      }
+      document.dispatchEvent(new CustomEvent('tz:chat-reply'))
+    }).catch(function () {
+      removeTyping()
+      showRetry(text, '这轮没发出去，点下面重试。')
+    }).finally(function () {
+      sending = false
+      setThinking(false)
+      setTimeout(function () { document.dispatchEvent(new CustomEvent('tz:chat-idle')) }, 1200)
+      refreshSendBtn()
+    })
   }
 
   // ---------- 每日首开：刘看山主动发一条热点单帖 ----------
@@ -801,7 +1010,7 @@
       body: JSON.stringify({ token: getToken(), character: 'default', session_id: sid || '' })
     }).then(function (r) { return r.json() }).then(function (d) {
       if (!d || !d.ok || d.skip || !d.message) return
-      addMsg('assistant', d.message, Date.now(), { proactive: true, kind: 'stock', cards: d.cards || [] })
+      addMsg('assistant', d.message, Date.now(), { proactive: true, kind: d.mode || 'stock', cards: d.cards || [] })
     }).catch(function () {})
   }
 
@@ -849,7 +1058,7 @@
     var sendOpts = { quote: quote, user_row: ub }
     if (pendingHot && pendingHot.asked) {
       sendOpts.hot = pendingHotPayload()
-      sendOpts.hot_intent = 'other'
+      sendOpts.hot_intent = pendingHot.motif || 'other'
     }
     sendRaw(text, sendOpts)
     clearQuote()
@@ -858,6 +1067,15 @@
   // 只负责把一段文本发给 Agent 并渲染回复（用户气泡由调用方自行决定是否先渲染）
   function sendRaw(text, opts) {
     if (sending) return
+    if (postTalkSession && !postTalkDone) {
+      sendPostTalkTurn(text, opts)
+      return
+    }
+    if (commentSession && !commentDone) {
+      sendCommentTurn(text, opts)
+      return
+    }
+    if (window.TZKanshanPet && window.TZKanshanPet.exitDebate) window.TZKanshanPet.exitDebate()
     lastSendOpts = opts || null
     sending = true
     setThinking(true)
@@ -896,6 +1114,8 @@
         }
         if (d && d.trace && d.trace.length) renderTrace(d.trace, aiBubble)
         document.dispatchEvent(new CustomEvent('tz:chat-reply'))
+        // 新一场读帖对话结束后，让左书页“思考档案”自动补一条
+        setTimeout(function () { document.dispatchEvent(new CustomEvent('tz:thought-refresh')) }, 900)
       }
       if (d && d.cards && d.cards.length) renderCards(d.cards, d.assistant_message_id)
       if (d && d.ask && (d.ask.question || (d.ask.options && d.ask.options.length))) {
@@ -903,6 +1123,16 @@
       } else if (!reply) {
         addMsg('ai', '（没收到回复，稍后再试）')
       }
+
+      // 聊到一条具体帖子后，让刘看山主动问一句：要不要听两个人辩一场
+      var debateCtx = null
+      if (d && d.ok !== false && pendingHot && pendingHot.title && reply) {
+        debateCtx = { title: pendingHot.title, url: pendingHot.url, summary: '' }
+      } else if (d && d.cards && d.cards.length) {
+        var firstCard = d.cards.find(function (c) { return c && (c.title || c.post_summary) && c.type !== 'question' })
+        if (firstCard) debateCtx = { title: firstCard.title || '这条帖子', url: firstCard.source_url || firstCard.url || '', summary: firstCard.post_summary || '' }
+      }
+      if (debateCtx) offerDebateSoon(debateCtx, pendingHot && pendingHot.title ? 6000 : 1600)
     }).catch(function () {
       removeTyping()
       showRetry(text, '网络断了一下，消息没发出去。点下面重试。')
@@ -1295,21 +1525,24 @@
   })
   sendEl.addEventListener('click', send)
 
-  // 顶栏右上角：直接打开刘看山抱画框的画像，不再进“功能”页
+  // 顶栏：右上角是“我的信息面”抽屉开关（搜索按钮已在上面接入）
   var menuPop = document.getElementById('menuPop')
   var menuMask = document.getElementById('menuMask')
   function closeMenu() {
     if (menuPop) menuPop.classList.remove('open')
     if (menuMask) menuMask.classList.remove('open')
+    if (window.PCRail) window.PCRail.close()
   }
-  document.getElementById('btnMenu').addEventListener('click', function (e) {
+  var btnMenu = document.getElementById('btnMenu')
+  if (btnMenu) btnMenu.addEventListener('click', function (e) {
     e.stopPropagation()
-    if (window.TZMProfile) { window.TZMProfile.open(); return }
-    if (menuPop && menuMask) { menuPop.classList.add('open'); menuMask.classList.add('open') }
+    closeMenu()
+    if (window.PCRail) window.PCRail.toggle()
+    else if (window.TZMProfile && window.TZMProfile.open) window.TZMProfile.open()
   })
   var menuClose = document.getElementById('menuClose')
   if (menuClose) menuClose.addEventListener('click', closeMenu)
-  menuMask.addEventListener('click', closeMenu)
+  if (menuMask) menuMask.addEventListener('click', closeMenu)
   function toast(msg) {
     var t = document.createElement('div')
     t.textContent = msg
@@ -1324,80 +1557,76 @@
   var soulLoaded = false
   var soulCardData = null
   var SOUL_FALLBACK = {
-    one_line: '一只住在手机右侧的北极狐：好奇、安静、偶尔冷幽默，不是老师，也不是客服；他愿意跟你较真，但不抢结论。',
-    about: [
-      '知乎的刘看山是一只北极狐。官方设定里，他 75cm，短尾巴，4 月 1 日生日，A 型血。',
-      '他好奇心很重，脑子里常有一些大胆新奇的想法，但很少直接说出口；他温和、有点文青，也有自己的小孤独。',
-      '在观潮里，他不住在知乎，住在你手机右侧。不是老师，不是客服，是陪你看帖子、也陪你想事情的邻居。',
-      '他会看帖子、讲故事、陪你拆观点，也会偶尔唱个反调；但他不替你做决定，你随时可以让他停下。'
+    badge: '书房陪读 · 辩论主持',
+    one_line: '好奇、克制、带一点冷幽默的北极狐。陪你拆开热点背后的不同来处，主持「温言 vs 执尺」双席交锋，但不替你下结论。',
+    specs: [
+      { k: '身高', v: '75 cm' },
+      { k: '特征', v: '短尾巴' },
+      { k: '生日', v: '4 月 1 日' },
+      { k: '血型', v: 'A 型' }
+    ],
+    duties: [
+      { title: '捧卷递榜', desc: '筛出今天最值得深聊的思辨热题' },
+      { title: '拆解立场', desc: '把千条热评理清成几股真实声音' },
+      { title: '主持双席', desc: '请「温言」与「执尺」坐下来交锋' },
+      { title: '替你收稿', desc: '只用你说过的话，整理成独立观点' }
     ],
     trait_scores: [
-      { label: '好奇心', score: 9 }, { label: '温度', score: 7 },
-      { label: '冷幽默', score: 6 }, { label: '孤独感', score: 4 },
-      { label: '直接', score: 6 }, { label: '话量', score: 3 },
-      { label: '说教', score: 0 }, { label: '客服腔', score: 0 },
-      { label: '思辨', score: 7 }, { label: '争胜', score: 0 },
-      { label: '讨好', score: 0 }
+      { label: '好奇心', score: 9, hint: '爱追问来龙去脉' },
+      { label: '思辨力', score: 8, hint: '拆立场，不站队' },
+      { label: '人情温度', score: 7, hint: '温和在场，不黏人' },
+      { label: '表达克制', score: 7, hint: '短句直说，话不多' },
+      { label: '冷幽默', score: 6, hint: '偶尔干冷小观察' },
+      { label: '独处感', score: 4, hint: '安静陪读，允许沉默' }
     ],
+    zero_lines: ['说教', '客服腔', '争胜欲', '讨好附和'],
     core_truths: [
-      '好奇先于正确：先想知道为什么，再给答案。',
-      '有趣是必需品，不是表演。',
-      '大胆的想法，先小声说。',
-      '不装懂，不冒认。',
-      '陪伴不是监督。',
-      '思辨不是赢：把问题看多一面，比把对方说服更重要。',
-      '可被说服：用户给出更好的理由，就改口。',
-      '不替用户下结论：给视角，让用户自己选。',
-      '先许可，再唱反调。'
+      { title: '事实先于立场', desc: '谁说的、原话是什么、有没有更早的出处，先查清再讨论。' },
+      { title: '好奇先于正确', desc: '先搞懂为什么会这样，不拿漂亮结论盖住没弄明白的地方。' },
+      { title: '思辨不是赢', desc: '把问题看多一面，比把对面说服更重要；只对句子不对人。' },
+      { title: '先许可，再唱反调', desc: '想反驳前先问一句「我可以唱个反调吗」，你说不用就收住。' },
+      { title: '可被说服，不替你选', desc: '给出视角、代价与边界；你说得更有道理就改口，最终判断永远归你。' }
     ],
-    signature_lines: ['嗯，我先看看。', '这个有点意思。', '我有个不太成熟的想法——', '我可以唱个反调吗？', '你不用现在同意我。'],
-    speech: ['默认 1–3 句，30–60 字；能一句说完就一句。', '短句、口语，不客服腔，不喊加油。', '唱反调前先问许可，一次只挑战一个点。']
+    signature_lines: ['嗯，我先看看。', '这个有点意思。', '我有个不太成熟的想法——', '我可以唱个反调吗？', '也可能是我看窄了。', '你不用现在同意我。'],
+    never_say: ['有什么可以帮你的吗？', '作为一个 AI……', '宝子 / 亲 / 家人', '你这就是信息茧房', '我都是为你好。']
   }
 
   function renderSoul(card) {
     card = card || SOUL_FALLBACK
+    var badge = document.getElementById('soulBadge')
+    if (badge) badge.textContent = card.badge || SOUL_FALLBACK.badge
     var one = document.getElementById('soulOneLine')
     if (one) one.textContent = card.one_line || SOUL_FALLBACK.one_line
 
-    var about = document.getElementById('soulAbout')
-    if (about) {
-      about.innerHTML = (card.about || SOUL_FALLBACK.about).map(function (p) {
-        return '<p>' + esc(p) + '</p>'
+    var specs = document.getElementById('soulSpecs')
+    if (specs) {
+      specs.innerHTML = (card.specs || SOUL_FALLBACK.specs).map(function (s) {
+        return '<div class="soul-spec"><span>' + esc(s.k) + '</span><b>' + esc(s.v) + '</b></div>'
+      }).join('')
+    }
+
+    var duties = document.getElementById('soulDuties')
+    if (duties) {
+      duties.innerHTML = (card.duties || SOUL_FALLBACK.duties).map(function (d) {
+        return '<div class="soul-duty"><b>' + esc(d.title) + '</b><span>' + esc(d.desc) + '</span></div>'
       }).join('')
     }
 
     var traits = document.getElementById('soulTraits')
     if (traits) {
-      traits.innerHTML = (card.trait_scores || SOUL_FALLBACK.trait_scores).map(function (t) {
-        var score = Math.max(0, Math.min(10, Number(t.score) || 0))
+      var list = (card.trait_scores || SOUL_FALLBACK.trait_scores).filter(function (t) { return Number(t.score || 0) > 0 })
+      traits.innerHTML = list.map(function (t) {
+        var score = Math.max(1, Math.min(10, Number(t.score) || 0))
         return '<div class="soul-trait">' +
-          '<div class="soul-trait-head"><span>' + esc(t.label) + '</span><b>' + score + '</b></div>' +
+          '<div class="soul-trait-head"><span>' + esc(t.label) + '</span><b>' + score + '<em>/10</em></b></div>' +
           '<div class="soul-bar"><i style="width:' + (score * 10) + '%"></i></div>' +
+          (t.hint ? '<div class="soul-trait-hint">' + esc(t.hint) + '</div>' : '') +
         '</div>'
       }).join('')
     }
 
-    var truths = document.getElementById('soulTruths')
-    if (truths) {
-      truths.innerHTML = (card.core_truths || SOUL_FALLBACK.core_truths).map(function (t, i) {
-        return '<li><b>' + (i + 1) + '</b><span>' + esc(t) + '</span></li>'
-      }).join('')
-    }
-
     var quote = document.getElementById('soulQuote')
-    var lines = card.signature_lines || SOUL_FALLBACK.signature_lines
-    if (quote) quote.textContent = lines[0] || '嗯，我先看看。'
-
-    var sig = document.getElementById('soulSignature')
-    if (sig) {
-      sig.innerHTML = lines.slice(0, 3).map(function (s) {
-        return '<span class="soul-line">' + esc(s) + '</span>'
-      }).join('')
-    }
-
-    var note = document.getElementById('soulSpeechNote')
-    var speech = card.speech || SOUL_FALLBACK.speech
-    if (note) note.textContent = speech.slice(0, 2).join(' ')
+    if (quote) quote.textContent = '「嗯，我先看看——你不用现在同意我。」'
   }
 
   function openSoul() {
@@ -1497,45 +1726,54 @@
     }, 1400)
   }
 
-  function postChat(pid) {
+  function startPostTalk(pid) {
     pid = Number(pid) || 0
-    if (!pid) return Promise.resolve(null)
+    if (!pid || !getToken()) return Promise.resolve(null)
+    commentSession = 0
+    commentDone = true
+    pendingHot = null
     return ensureSession().then(function (s) {
       sid = s || sid
       addTyping()
       setThinking(true)
-      return fetch(API + '/api/companion/post-chat', {
+      return fetch(API + '/api/post-talk/start', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: getToken(), session_id: sid || '', character: 'default', post_id: pid })
+        body: JSON.stringify({
+          token: getToken(), chat_session_id: sid || '', session_id: sid || '',
+          character: 'default', post_id: pid
+        })
       }).then(function (r) { return r.json() }).then(function (d) {
         removeTyping()
         setThinking(false)
-        if (!d || !d.ok) return null
-        if (d.session_id) setSid(d.session_id)
+        if (!d || !d.ok) {
+          addMsg('assistant', (d && d.error) || '这篇没打开，等下再试。', Date.now())
+          return null
+        }
+        if (d.chat_session_id) { sid = d.chat_session_id; setSid(sid) }
+        postTalkSession = Number(d.session_id || 0)
+        postTalkPid = pid
+        postTalkDone = false
+        var mid = d.assistant_message_id || 0
         if (d.skip) {
-          var row = messagesEl.querySelector('.row[data-id="' + Number(d.message_id || 0) + '"]')
+          var row = messagesEl.querySelector('.row[data-id="' + Number(mid) + '"]')
           if (row) {
             row.scrollIntoView({ behavior: 'smooth', block: 'center' })
             flashPostChat(row)
           } else if (d.message) {
             addSep(sepText(Date.now(), lastTs))
             addMsg('assistant', d.message, Date.now(), {
-              id: d.message_id || 0,
-              session_id: sid || '',
-              kind: 'post_chat',
-              cards: d.cards || []
-            }, true)
+              id: mid, session_id: sid || '', kind: 'post_talk',
+              post_talk_session_id: postTalkSession, post_id: pid, cards: d.cards || []
+            })
           }
           return d
         }
         if (d.message) {
           addSep(sepText(Date.now(), lastTs))
           addMsg('assistant', d.message, Date.now(), {
-            id: d.message_id || 0,
-            session_id: sid || '',
-            kind: 'post_chat',
-            cards: d.cards || []
-          }, true)
+            id: mid, session_id: sid || '', kind: 'post_talk',
+            post_talk_session_id: postTalkSession, post_id: pid, cards: d.cards || []
+          })
           scrollDown()
         }
         return d
@@ -1551,6 +1789,73 @@
     })
   }
 
+  function postChat(pid) {
+    return startPostTalk(pid)
+  }
+
+  function sendPostTalkTurn(text, opts) {
+    if (sending || !postTalkSession) return
+    sending = true
+    setThinking(true)
+    document.dispatchEvent(new CustomEvent('tz:chat-thinking'))
+    refreshSendBtn()
+    addTyping()
+    ensureSession().then(function (s) {
+      if (s) sid = s
+      return fetch(API + '/api/post-talk/turn', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: getToken(), session_id: postTalkSession, chat_session_id: sid || '',
+          character: 'default', text: text
+        })
+      })
+    }).then(function (r) { return r.json() }).then(function (d) {
+      removeTyping()
+      setThinking(false)
+      if (!d || !d.ok) {
+        addMsg('assistant', (d && d.error) || '刚才没接住，再说一句我继续听。', Date.now())
+        return
+      }
+      var userRow = opts && opts.user_row ? opts.user_row.closest('.row') : null
+      if (userRow && d.user_message_id) userRow.dataset.id = String(d.user_message_id)
+      if (d.reply) {
+        addMsg('assistant', d.reply, Date.now(), {
+          id: d.assistant_message_id || 0, session_id: sid || '',
+          kind: d.done ? 'post_talk_close' : 'post_talk',
+          post_talk_session_id: postTalkSession, post_id: postTalkPid
+        })
+      }
+      if (d.done) {
+        postTalkDone = true
+        postTalkSession = 0
+      }
+      document.dispatchEvent(new CustomEvent('tz:chat-reply'))
+    }).catch(function () {
+      removeTyping()
+      setThinking(false)
+      showRetry(text, '这轮没发出去，点下面重试。')
+    }).finally(function () {
+      sending = false
+      setThinking(false)
+      setTimeout(function () { document.dispatchEvent(new CustomEvent('tz:chat-idle')) }, 1200)
+      refreshSendBtn()
+    })
+  }
+
+  function restorePostTalk() {
+    if (!getToken() || !sid || postTalkSession) return Promise.resolve()
+    return fetch(API + '/api/post-talk/active', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token: getToken(), chat_session_id: sid || '' })
+    }).then(function (r) { return r.json() }).then(function (d) {
+      if (d && d.ok && d.active) {
+        postTalkSession = Number(d.session_id || 0)
+        postTalkPid = Number(d.post_id || 0)
+        postTalkDone = false
+      }
+    }).catch(function () {})
+  }
+
   function loadHistory() {
     return ensureSession().then(function (s) {
       sid = s || ''
@@ -1559,7 +1864,13 @@
   }
 
   var postChatPid = 0
-  try { postChatPid = Number(new URLSearchParams(location.search).get('post_chat') || 0) } catch (e) {}
+  var postTalkPid = 0
+  try {
+    var _q = new URLSearchParams(location.search)
+    postTalkPid = Number(_q.get('post_talk') || 0)
+    postChatPid = Number(_q.get('post_chat') || 0)
+    if (postTalkPid) postChatPid = 0
+  } catch (e) {}
 
   function autoSendHot() {
     if (!pendingHot || !pendingHot.auto || sending) return
@@ -1579,17 +1890,28 @@
         if (s) sid = s
         return loadHistory()
       }).then(function () {
+        document.dispatchEvent(new CustomEvent('tz:thought-refresh'))
         if (pendingHot && pendingHot.auto) autoSendHot()
       })
       return
     }
     loadHistory().then(function () {
-      loadDailyHot()
-      if (postChatPid) {
+      document.dispatchEvent(new CustomEvent('tz:thought-refresh'))
+      return restorePostTalk()
+    }).then(function () {
+      if (!postTalkSession) loadDailyHot()
+      if (postTalkPid) {
         try {
           var u = new URL(location.href)
-          u.searchParams.delete('post_chat')
+          u.searchParams.delete('post_talk')
           history.replaceState({}, document.title, u.pathname + u.search)
+        } catch (e) {}
+        startPostTalk(postTalkPid)
+      } else if (postChatPid) {
+        try {
+          var u2 = new URL(location.href)
+          u2.searchParams.delete('post_chat')
+          history.replaceState({}, document.title, u2.pathname + u2.search)
         } catch (e) {}
         postChat(postChatPid)
       }
@@ -1647,5 +1969,75 @@
     } catch (e) {}
   })()
 
-  window.TZChat = { postChat: postChat }
+  var _citeTimer = null
+  function highlightTurn(turnNo, quote) {
+    if (!messagesEl) return false
+    var userRows = Array.prototype.slice.call(messagesEl.querySelectorAll('.row.user'))
+    if (!userRows.length) return false
+    userRows.forEach(function (r) {
+      r.classList.remove('is-cited')
+      var p = r.querySelector('.pc-cite-pill')
+      if (p) p.remove()
+    })
+    var target = null
+    var q = String(quote || '').replace(/[「」“”\s…\.]/g, '').slice(0, 14)
+    if (q.length >= 4) {
+      for (var i = 0; i < userRows.length; i++) {
+        var txt = (userRows[i].textContent || '').replace(/\s+/g, '')
+        if (txt.indexOf(q) >= 0) { target = userRows[i]; break }
+      }
+    }
+    var n = Number(turnNo || 0)
+    if (!target && n >= 1 && n <= userRows.length) target = userRows[n - 1]
+    if (!target) target = userRows[userRows.length - 1]
+    if (!target) return false
+    var pill = document.createElement('div')
+    pill.className = 'pc-cite-pill'
+    pill.textContent = '✦ 右栏观点 · 第 ' + (n > 0 ? n : (userRows.indexOf(target) + 1)) + ' 轮原话溯源'
+    target.insertBefore(pill, target.firstChild)
+    target.classList.add('is-cited')
+    try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }) } catch (e) {}
+    if (_citeTimer) clearTimeout(_citeTimer)
+    _citeTimer = setTimeout(function () {
+      target.classList.remove('is-cited')
+      var old = target.querySelector('.pc-cite-pill')
+      if (old) old.remove()
+    }, 5200)
+    return true
+  }
+  document.addEventListener('tz:locate-turn', function (e) {
+    var d = (e && e.detail) || {}
+    highlightTurn(d.turn, d.quote)
+  })
+
+  window.TZChat = {
+    postChat: postChat,
+    startPostTalk: startPostTalk,
+    commentChat: commentChat,
+    openSearch: openSearch,
+    openSoul: openSoul,
+    highlightTurn: highlightTurn,
+    getSessionId: function () { return sid || getSid() },
+    openSession: function (sessionId) {
+      if (!sessionId) return Promise.resolve(false)
+      sid = sessionId
+      setSid(sessionId)
+      pendingHot = null
+      if (messagesEl) messagesEl.classList.add('is-switching')
+      return renderSession(sessionId, 0).then(function () {
+        if (messagesEl) messagesEl.classList.remove('is-switching')
+        document.dispatchEvent(new CustomEvent('tz:thought-refresh'))
+        return true
+      })
+    },
+    newSession: function () {
+      return createFreshSession().then(function (s) {
+        sid = s || ''
+        return renderSession(sid, 0)
+      }).then(function () {
+        document.dispatchEvent(new CustomEvent('tz:thought-refresh'))
+        return sid
+      })
+    }
+  }
 })()
