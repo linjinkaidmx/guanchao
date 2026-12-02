@@ -237,19 +237,12 @@
     for (var k = 0; k < 5; k++) {
       knownPoints.push(round(points[k][0]) + ',' + round(points[k][1]))
     }
-    var shape = '<polygon class="cocoon-radar-shape' + ((low || unknown) ? ' is-low' : '') +
+    var shape = '<polygon class="cocoon-radar-shape' + (unknown ? ' is-low' : '') +
       '" points="' + knownPoints.join(' ') + '"></polygon>'
 
     var dots = ''
     for (var d = 0; d < 5; d++) {
-      var dim = dimByKey(dims, COCOON_AXES[d].key)
-      var empty = !dim || dim.score == null
-      var zero = dim && dim.score != null && Number(dim.score) === 0
-      var cls = 'cocoon-radar-point'
-      if (empty) cls += ' is-empty'
-      else if (zero || (dim && dim.confidence === 'low')) cls += ' is-low'
-      else if (dim && dim.confidence === 'medium') cls += ' is-medium'
-      dots += '<circle class="' + cls + '" cx="' + round(points[d][0]) + '" cy="' + round(points[d][1]) + '" r="3.5"></circle>'
+      dots += '<circle class="cocoon-radar-point" cx="' + round(points[d][0]) + '" cy="' + round(points[d][1]) + '" r="4"></circle>'
     }
 
     return '<svg class="cocoon-radar" viewBox="0 0 360 300" role="img" aria-label="五轴信息画像">' +
@@ -259,15 +252,13 @@
   }
 
   function radarCaption(dims) {
-    var unknown = 0, low = 0
+    var unknown = 0
     for (var i = 0; i < COCOON_AXES.length; i++) {
       var it = dimByKey(dims, COCOON_AXES[i].key)
       if (!it || it.score == null) unknown++
-      else if (it.confidence === 'low') low++
     }
-    var text = '越靠外，说明看得更宽、来源更杂、不同说法更多、更愿意听、更会行动。'
-    if (unknown) text += ' 没有数据的轴先落在最内圈，等样本补上后再往外走。'
-    else if (low) text += ' 虚线表示有些轴还只是低置信。'
+    var text = '越靠外，说明看得更宽、来源更杂、不同说法更多、更愿意听、更会行动；每次对话与辩论后会实时更新。'
+    if (unknown) text += ' 尚未采集到数据的轴暂落在最内圈，聊满几轮会自动向外展开。'
     return text
   }
 
@@ -276,8 +267,8 @@
     if (!card) return
     exploreLoaded = false
     var src = d.sources || {}
-    var sub = src.zhihu ? '知乎公开样本 + 最近对话' : '最近对话；绑定知乎后补上公开样本'
-    if (src.zhihu_status === 'mock') sub = '最近对话；当前知乎为演示授权'
+    var sub = src.zhihu ? '知乎公开样本 + 实时对话与辩论' : '随近期对话、双席辩论与观点稿实时更新'
+    if (src.zhihu_status === 'mock') sub = '随近期对话与辩论实时更新；当前知乎为演示授权'
     var dims = d.dimensions || []
     if (!dims.length) {
       card.innerHTML = cocoonHeader(sub) +
@@ -292,7 +283,7 @@
     if (d.next_probes && d.next_probes.length) {
       html += '<div class="cocoon-probe">下一步可以聊：' + esc(d.next_probes[0]) + '</div>'
     }
-    html += '<div class="cocoon-note">这张图只用最近对话与公开样本，不推断敏感信息；虚线或灰轴表示样本还没跟上。</div>' +
+    html += '<div class="cocoon-note">这张图只用最近对话、双席辩论与公开样本实时计算，不推断敏感信息。</div>' +
       '<div class="cocoon-explore">' +
       '<button class="cocoon-explore-btn" id="cocoonExploreBtn">让刘看山找两篇帖子</button>' +
       '<div class="cocoon-explore-hint">刘看山会按你最近看的内容，找两篇原帖。</div>' +
@@ -411,7 +402,7 @@
       '<div class="cocoon-loading">只生成派生结论，不保存你的收藏原文。</div>'
     fetch(API + '/api/profile/cocoon', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token: token, refresh: !!force })
+      body: JSON.stringify({ token: token, refresh: !!force, opinion_count: loadLocalOpinions().length })
     }).then(function (r) { return r.json() }).then(function (d) {
       if (d && d.ok) { renderCocoon(d); return }
       card.innerHTML = cocoonHeader('暂时没有生成画像') +

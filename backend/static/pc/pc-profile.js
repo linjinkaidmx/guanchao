@@ -90,18 +90,12 @@
 
     var shapePoints = []
     for (var k = 0; k < 5; k++) shapePoints.push(round(points[k][0]) + ',' + round(points[k][1]))
-    var shape = '<polygon class="pc-radar-shape' + ((low || unknown) ? ' is-low' : '') +
+    var shape = '<polygon class="pc-radar-shape' + (unknown ? ' is-low' : '') +
       '" points="' + shapePoints.join(' ') + '"></polygon>'
 
     var dots = ''
     for (var d = 0; d < 5; d++) {
-      var dim = findDim(dims, AXES[d].key)
-      var empty = !dim || dim.score == null
-      var zero = dim && dim.score != null && Number(dim.score) === 0
-      var cls = 'pc-radar-point'
-      if (empty) cls += ' is-empty'
-      else if (zero || (dim && dim.confidence === 'low')) cls += ' is-low'
-      dots += '<circle class="' + cls + '" cx="' + round(points[d][0]) + '" cy="' + round(points[d][1]) + '" r="3.5"></circle>'
+      dots += '<circle class="pc-radar-point" cx="' + round(points[d][0]) + '" cy="' + round(points[d][1]) + '" r="4"></circle>'
     }
 
     return '<svg class="pc-radar" viewBox="0 0 360 300" role="img" aria-label="五轴信息画像">' +
@@ -225,6 +219,13 @@
     }).catch(function () { return null })
   }
 
+  function localOpinionCount() {
+    try {
+      var raw = JSON.parse(localStorage.getItem('tz_pc_op_history_v1') || '[]')
+      return Array.isArray(raw) ? raw.length : 0
+    } catch (e) { return 0 }
+  }
+
   function load(fresh) {
     if (!el) return Promise.resolve()
     if (inFlight) return inFlight
@@ -240,7 +241,7 @@
       return Promise.all([
         fetch(API + '/api/profile/cocoon', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token: t, refresh: !!fresh })
+          body: JSON.stringify({ token: t, refresh: !!fresh, opinion_count: localOpinionCount() })
         }).then(function (r) { return r.json() }),
         loadOnboarding(t),
         loadDiet(t)
@@ -257,6 +258,16 @@
     return inFlight
   }
 
+  var staleTimer = null
+  function scheduleRealtimeRefresh(delayMs) {
+    if (staleTimer) clearTimeout(staleTimer)
+    staleTimer = setTimeout(function () {
+      staleTimer = null
+      if (document.visibilityState === 'hidden') return
+      load(false)
+    }, Math.max(300, Number(delayMs) || 1200))
+  }
+
   function refreshIfStale() {
     return load(false)
   }
@@ -264,8 +275,12 @@
   window.PCProfile = {
     load: load,
     refreshIfStale: refreshIfStale,
-    markStale: function () {}
+    markStale: function () { scheduleRealtimeRefresh(1400) }
   }
+
+  document.addEventListener('tz:thought-refresh', function () {
+    scheduleRealtimeRefresh(600)
+  })
 
   var isMobileProfile = !document.getElementById('pcRail') && document.getElementById('mProfile')
   if (!isMobileProfile) {

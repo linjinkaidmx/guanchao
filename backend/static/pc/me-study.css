@@ -173,14 +173,16 @@ body.me-study-body{
 .cocoon-radar-shape{
   fill:rgba(47,86,75,.16)!important;stroke:#2F564B!important;stroke-width:2.4!important;stroke-linejoin:round!important;
 }
-.cocoon-radar-shape.is-low{stroke-dasharray:5 4!important;fill-opacity:.7!important;}
-.cocoon-radar-point{fill:#2F564B!important;stroke:#FFFDF8!important;stroke-width:1.6!important;}
-.cocoon-radar-point.is-low{fill:#FFFDF8!important;stroke:#C48A3A!important;stroke-width:2!important;}
-.cocoon-radar-point.is-medium{fill:#3C6E60!important;}
-.cocoon-radar-point.is-empty{fill:#FFFDF8!important;stroke:#B8A895!important;opacity:.85!important;}
-.cocoon-radar-center{fill:#C48A3A!important;opacity:.7!important;}
+.cocoon-radar-shape.is-low{stroke-dasharray:5 4!important;fill-opacity:.75!important;}
+.cocoon-radar-point,
+.cocoon-radar-point.is-low,
+.cocoon-radar-point.is-medium,
+.cocoon-radar-point.is-empty{
+  fill:#2F564B!important;stroke:#FFFDF8!important;stroke-width:1.5!important;opacity:1!important;
+}
+.cocoon-radar-center{fill:#2F564B!important;opacity:.45!important;}
 .cocoon-radar-label{fill:#2E261E!important;font-size:13px!important;font-weight:700!important;font-family:var(--sans)!important;}
-.cocoon-radar-label.is-empty{fill:#938471!important;opacity:.8!important;}
+.cocoon-radar-label.is-empty{fill:#2E261E!important;opacity:.72!important;}
 .cocoon-radar-caption{
   max-width:440px;margin:4px auto 0;color:var(--muted);font-size:11.5px;line-height:1.7;text-align:center;
 }

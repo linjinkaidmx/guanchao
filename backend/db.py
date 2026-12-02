@@ -2025,6 +2025,66 @@ def delete_cocoon_profile(user_id: str) -> None:
         conn.commit()
 
 
+def cocoon_activity_fingerprint(user_id: str, character_id: str = "default") -> dict:
+    """轻量实时活动指纹：判断用户是否有新对话、新辩论、新食谱或新视角探索。"""
+    with _lock:
+        conn = _conn_checked()
+        msg_row = conn.execute(
+            "SELECT COUNT(*) AS n, COALESCE(MAX(id), 0) AS max_id"
+            " FROM companion_msgs WHERE user_id = ? AND character_id = ?",
+            (user_id, character_id),
+        ).fetchone()
+        th_row = conn.execute(
+            "SELECT COUNT(*) AS n, COALESCE(MAX(updated_at), 0) AS max_ts"
+            " FROM thought_records WHERE user_id = ? AND character_id = ?",
+            (user_id, character_id),
+        ).fetchone()
+        ob_row = conn.execute(
+            "SELECT COALESCE(updated_at, 0) AS ts FROM onboarding_profile WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+        exp_row = conn.execute(
+            "SELECT COUNT(*) AS n, COALESCE(MAX(created_at), 0) AS max_ts"
+            " FROM cocoon_explore_runs WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+    return {
+        "msg_count": int((msg_row["n"] if msg_row else 0) or 0),
+        "last_msg_id": int((msg_row["max_id"] if msg_row else 0) or 0),
+        "thought_count": int((th_row["n"] if th_row else 0) or 0),
+        "last_thought_ts": int((th_row["max_ts"] if th_row else 0) or 0),
+        "onboarding_ts": int((ob_row["ts"] if ob_row else 0) or 0),
+        "explore_runs": int((exp_row["n"] if exp_row else 0) or 0),
+        "last_explore_ts": int((exp_row["max_ts"] if exp_row else 0) or 0),
+    }
+
+
+def cocoon_recent_messages(user_id: str, character_id: str = "default", limit: int = 60) -> list:
+    """供五维画像实时计算使用的最近对话（保留 meta.cards 供来源多样性统计）。"""
+    with _lock:
+        rows = _conn_checked().execute(
+            "SELECT role, content, meta, created_at FROM companion_msgs"
+            " WHERE user_id = ? AND character_id = ?"
+            " ORDER BY created_at DESC, id DESC LIMIT ?",
+            (user_id, character_id, max(1, min(int(limit or 60), 80))),
+        ).fetchall()
+    out = []
+    for r in reversed(rows):
+        try:
+            meta = json.loads(r["meta"] or "{}")
+            if not isinstance(meta, dict):
+                meta = {}
+        except Exception:
+            meta = {}
+        out.append({
+            "role": str(r["role"] or ""),
+            "content": str(r["content"] or ""),
+            "meta": meta,
+            "created_at": int(r["created_at"] or 0),
+        })
+    return out
+
+
 def get_onboarding_profile(user_id: str) -> dict:
     """读取首次进入时用户自述的信息食谱；没有就返回空。"""
     with _lock:

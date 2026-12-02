@@ -3793,51 +3793,85 @@ def profile_onboarding_save(req: OnboardingSaveRequest):
 
 @app.post("/api/profile/cocoon")
 def profile_cocoon(req: CocoonProfileRequest):
-    """信息茧房画像卡：知乎公开样本 + 最近对话 -> 八维画像。
+    """信息茧房画像卡：知乎公开样本 + 最近对话 + 思考档案/辩论 -> 实时五维/八维画像。
 
-    没有知乎 OAuth 时不阻塞：先用对话和已有画像生成，知乎相关维度标“待验证”。
+    实时更新策略：
+    - 每次请求先算轻量本地活动指纹（消息/思考档案/辩论/食谱/视角探索/观点稿计数，< 2ms）；
+    - 若指纹和算法版本均未变化且未点「刷新」，直接命中缓存（不冲掉「换一个视角」的 6h 缓存）；
+    - 一旦用户有新对话、新辩论、新食谱或新观点稿，立即基于本地数据实时重算并落盘，不阻塞在外部知乎 OAuth 拉取。
     """
     profile = auth.parse_token(req.token) if req.token else None
     if not profile:
         return {"ok": False, "error": "请先登录", "needs_login": True}
     uid = profile["nickname"]
-    # 首屏先用已有画像，只有用户点“刷新”才重新拉知乎样本；否则每次打开页面都会改画像时间戳，
-    # 把“换一个视角”的 6 小时缓存全部冲掉。
-    if not req.refresh:
-        try:
-            cached_profile = db.get_cocoon_profile(uid)
-        except Exception:
-            cached_profile = {}
-        if cached_profile and cached_profile.get("dimensions"):
-            cached_profile["cached"] = True
-            return {"ok": True, **cached_profile}
-    zhihu_sections = {}
-    zhihu_status = "not_bound"
-    ctx, zerr = _zhihu_oauth_ctx(req.token)
-    if not zerr:
-        zhihu_status = "ok"
-        try:
-            import zhihu_api
-            snap = zhihu_api.user_profile_snapshot(
-                oauth_token=ctx["oauth"],
-                contents_limit=20, followees_limit=20,
-                favlists_limit=20, collections_limit=20,
-            )
-            zhihu_sections = (snap or {}).get("sections") or {}
-        except Exception:
-            log.exception("cocoon zhihu snapshot failed")
-            zhihu_status = "error"
-    elif zerr.get("mock_oauth"):
-        zhihu_status = "mock"
-    elif zerr.get("oauth_expired"):
-        zhihu_status = "expired"
-    elif zerr.get("needs_oauth"):
-        zhihu_status = "needs_oauth"
+    opinion_count = max(0, min(200, int(req.opinion_count or 0)))
 
     try:
-        msgs = db.companion_context(uid, "default", limit=24)
+        fp_obj = db.cocoon_activity_fingerprint(uid, "default")
     except Exception:
-        msgs = []
+        fp_obj = {}
+    fp_str = (
+        f"v{cocoon.COCOON_ALGO_VERSION}:"
+        f"m{fp_obj.get('msg_count', 0)}-{fp_obj.get('last_msg_id', 0)}:"
+        f"t{fp_obj.get('thought_count', 0)}-{fp_obj.get('last_thought_ts', 0)}:"
+        f"o{fp_obj.get('onboarding_ts', 0)}:"
+        f"e{fp_obj.get('explore_runs', 0)}-{fp_obj.get('last_explore_ts', 0)}:"
+        f"p{opinion_count}"
+    )
+
+    try:
+        cached_profile = db.get_cocoon_profile(uid)
+    except Exception:
+        cached_profile = {}
+
+    if (
+        not req.refresh
+        and cached_profile
+        and cached_profile.get("dimensions")
+        and int(cached_profile.get("version") or 0) == cocoon.COCOON_ALGO_VERSION
+        and str(cached_profile.get("activity_fp") or "") == fp_str
+    ):
+        cached_profile["cached"] = True
+        return {"ok": True, **cached_profile}
+
+    # 仅在用户主动点「刷新」或首次建立画像时拉取外部知乎公开样本；日常对话/辩论后的实时更新走纯本地极速重算
+    zhihu_sections = {}
+    zhihu_status = str((cached_profile.get("sources") or {}).get("zhihu_status") or "not_bound")
+    should_fetch_zhihu = bool(req.refresh or not cached_profile or (cached_profile.get("sources") or {}).get("zhihu"))
+    if should_fetch_zhihu:
+        zhihu_status = "not_bound"
+        ctx, zerr = _zhihu_oauth_ctx(req.token)
+        if not zerr:
+            zhihu_status = "ok"
+            try:
+                import zhihu_api
+                snap = zhihu_api.user_profile_snapshot(
+                    oauth_token=ctx["oauth"],
+                    contents_limit=20, followees_limit=20,
+                    favlists_limit=20, collections_limit=20,
+                )
+                zhihu_sections = (snap or {}).get("sections") or {}
+            except Exception:
+                log.exception("cocoon zhihu snapshot failed")
+                zhihu_status = "error"
+        elif zerr.get("mock_oauth"):
+            zhihu_status = "mock"
+        elif zerr.get("oauth_expired"):
+            zhihu_status = "expired"
+        elif zerr.get("needs_oauth"):
+            zhihu_status = "needs_oauth"
+
+    try:
+        msgs = db.cocoon_recent_messages(uid, "default", limit=60)
+    except Exception:
+        try:
+            msgs = db.companion_context(uid, "default", limit=24)
+        except Exception:
+            msgs = []
+    try:
+        thoughts = db.list_thought_records(uid, "default", limit=40)
+    except Exception:
+        thoughts = []
     try:
         onboarding_raw = db.get_onboarding_profile(uid) or {}
         onboarding = onboarding_raw.get("profile") if isinstance(onboarding_raw.get("profile"), dict) else {}
@@ -3845,11 +3879,29 @@ def profile_cocoon(req: CocoonProfileRequest):
         onboarding = {}
 
     data = cocoon.build_cocoon_profile(
-        sections=zhihu_sections, conversation=msgs, onboarding=onboarding)
+        sections=zhihu_sections,
+        conversation=msgs,
+        onboarding=onboarding,
+        thoughts=thoughts,
+        activity={
+            "explore_runs": int(fp_obj.get("explore_runs") or 0),
+            "opinion_count": opinion_count,
+        },
+    )
+
+    # 若五维数值未实际变动且已有旧时间戳，保留原 updated_at 以免无谓冲掉「换一个视角」的 6 小时缓存
+    if not req.refresh and cached_profile and cached_profile.get("dimensions"):
+        old_scores = {d.get("key"): d.get("score") for d in (cached_profile.get("dimensions") or []) if isinstance(d, dict)}
+        new_scores = {d.get("key"): d.get("score") for d in (data.get("dimensions") or []) if isinstance(d, dict)}
+        if old_scores == new_scores and int(cached_profile.get("updated_at") or 0) > 0:
+            data["updated_at"] = int(cached_profile["updated_at"])
+
+    data["activity_fp"] = fp_str
     data["sources"] = {
         "zhihu": zhihu_status == "ok" and bool(zhihu_sections),
         "zhihu_status": zhihu_status,
         "conversation": len([m for m in msgs if isinstance(m, dict) and m.get("role") == "user"]),
+        "thoughts": len(thoughts),
         "onboarding": bool(onboarding),
     }
     data["onboarding"] = onboarding
@@ -3857,7 +3909,7 @@ def profile_cocoon(req: CocoonProfileRequest):
         db.save_cocoon_profile(uid, data)
     except Exception:
         log.exception("cocoon profile save failed")
-    return {"ok": True, **data}
+    return {"ok": True, "cached": False, "realtime": True, **data}
 
 
 @app.post("/api/profile/diet")

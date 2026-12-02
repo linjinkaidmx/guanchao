@@ -194,9 +194,10 @@ class ZhihuProfileRequest(BaseModel):
 
 
 class CocoonProfileRequest(BaseModel):
-    """信息茧房画像：从公开样本 + 最近对话生成八维画像。"""
+    """信息茧房画像：从公开样本 + 最近对话 + 思考档案实时生成八维画像。"""
     token: str = ""
     refresh: bool = False
+    opinion_count: int = 0
 
 
 class OnboardingGetRequest(BaseModel):
