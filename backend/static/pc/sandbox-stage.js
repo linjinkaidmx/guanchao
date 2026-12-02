@@ -3,7 +3,18 @@
   'use strict';
 
   var API = window.TZ_BASE || '';
+  var IMG_BASE = API + '/pc/img/sandbox/';
+  var AVA_BASE = API + '/pc/img/';
+  var IMG_VER = '?v=20261202sb2';
   var LS_TOKEN = 'zhiyi_account_token';
+  var SCENE_META = {
+    street: '街口暮色',
+    office: '深夜工位',
+    court: '长桌听证',
+    campus: '礼堂灯下',
+    hospital: '静谧长廊',
+    screen: '舆论潮头'
+  };
   var overlay = null;
   var bodyEl = null;
   var headSubEl = null;
@@ -23,6 +34,8 @@
     meters: [],
     deltas: null,
     consequence: '',
+    sceneBg: 'street',
+    narrator: '',
     scene: '',
     wenyan: '',
     zhichi: '',
@@ -32,6 +45,18 @@
     saved: false,
     reqSeq: 0
   };
+
+  function visualHtml(bg, narrator, extraCls) {
+    var key = SCENE_META[bg] ? bg : 'street';
+    var src = IMG_BASE + key + '.jpg' + IMG_VER;
+    var loc = SCENE_META[key] || '入局现场';
+    return '<div class="sb-visual' + (extraCls ? ' ' + extraCls : '') + '">' +
+      '<img class="sb-visual-img" src="' + esc(src) + '" alt="' + esc(loc) + '">' +
+      '<div class="sb-visual-scrim" aria-hidden="true"></div>' +
+      '<span class="sb-visual-loc">' + esc(loc) + '</span>' +
+      (narrator ? '<div class="sb-visual-nar">' + esc(narrator) + '</div>' : '') +
+    '</div>';
+  }
 
   function getToken() {
     try { return localStorage.getItem(LS_TOKEN) || ''; } catch (e) { return ''; }
@@ -170,6 +195,7 @@
     rolesHtml += '</div>';
 
     bodyEl.innerHTML =
+      visualHtml(s.scene_bg || 'street', s.narrator || '', 'is-setup') +
       '<h2 class="sb-topic">「' + esc(s.topic || ctx.topic) + '」</h2>' +
       '<p class="sb-hook">' + esc(s.hook || '') + '</p>' +
       hotHtml +
@@ -220,6 +246,8 @@
     });
     ctx.deltas = null;
     ctx.consequence = '';
+    ctx.sceneBg = role.scene_bg || (ctx.setup && ctx.setup.scene_bg) || 'street';
+    ctx.narrator = role.narrator || (ctx.setup && ctx.setup.narrator) || '';
     ctx.scene = role.scene || '';
     ctx.wenyan = role.wenyan || '';
     ctx.zhichi = role.zhichi || '';
@@ -257,10 +285,13 @@
       renderMetersHtml(ctx.meters, ctx.deltas) +
       conseqHtml +
       '<div class="sb-scene">' +
-        '<p class="sb-scene-text">' + esc(ctx.scene) + '</p>' +
-        '<div class="sb-whispers">' +
-          '<div class="sb-whisper"><span class="sb-w-tag wy">温言</span><span>' + esc(ctx.wenyan) + '</span></div>' +
-          '<div class="sb-whisper"><span class="sb-w-tag zc">执尺</span><span>' + esc(ctx.zhichi) + '</span></div>' +
+        visualHtml(ctx.sceneBg, ctx.narrator, '') +
+        '<div class="sb-scene-inner">' +
+          '<p class="sb-scene-text">' + esc(ctx.scene) + '</p>' +
+          '<div class="sb-whispers">' +
+            '<div class="sb-whisper"><img class="sb-w-ava" src="' + esc(AVA_BASE + 'life-puppet.png') + '" alt="温言"><span class="sb-w-tag wy">温言</span><span>' + esc(ctx.wenyan) + '</span></div>' +
+            '<div class="sb-whisper"><img class="sb-w-ava" src="' + esc(AVA_BASE + 'structure-puppet.png') + '" alt="执尺"><span class="sb-w-tag zc">执尺</span><span>' + esc(ctx.zhichi) + '</span></div>' +
+          '</div>' +
         '</div>' +
       '</div>' +
       choicesHtml +
@@ -344,6 +375,8 @@
       ctx.meters = Array.isArray(d.meters) ? d.meters : ctx.meters;
       ctx.deltas = d.deltas || null;
       ctx.consequence = d.consequence || '';
+      if (d.scene_bg) ctx.sceneBg = d.scene_bg;
+      if (d.narrator) ctx.narrator = d.narrator;
       if (d.done) {
         ctx.verdict = d.verdict || {};
         renderVerdict();
@@ -449,6 +482,7 @@
       renderMetersHtml(ctx.meters, ctx.deltas) +
       (ctx.consequence ? '<div class="sb-conseq"><b>终局落地</b>' + esc(ctx.consequence) + '</div>' : '') +
       '<div class="sb-verdict-card">' +
+        visualHtml(ctx.sceneBg || 'court', ctx.narrator || '', 'is-verdict') +
         '<div class="sb-verdict-top">' +
           '<div>' +
             '<div class="sb-verdict-kicker">观潮 · 入局签 · ' + esc(ctx.role ? ctx.role.name : '') + '</div>' +

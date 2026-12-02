@@ -22,6 +22,7 @@ import skill_loader
 
 log = logging.getLogger("sandbox_engine")
 
+_CACHE_VERSION = 2
 _CACHE_TTL_SEC = 6 * 3600
 _CACHE_MAX_ITEMS = 60
 _CACHE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_sandbox_cache.json")
@@ -30,6 +31,44 @@ _CACHE: dict = {}
 _INFLIGHT: dict = {}
 _PREWARM_STARTED = False
 _PREWARM_LOCK = threading.Lock()
+
+_SCENE_BGS = ("street", "office", "court", "campus", "hospital", "screen")
+_SCENE_DEFAULT_NARRATOR = {
+    "street": "暮色压低，街口的灯光把潮湿的路面拉得很长。",
+    "office": "整层楼只剩这盏台灯亮着，屏幕上的倒计时没停。",
+    "court": "长桌两头各自摊开纸页，房间里安静得只听见翻纸声。",
+    "campus": "礼堂窗外银杏落了一地，讲台上的话筒还没关。",
+    "hospital": "长廊尽头飘着淡淡消毒水味，病房门半掩着透出微光。",
+    "screen": "屏幕上的声浪一层盖过一层，聚光灯正慢慢转向你。",
+}
+
+
+def _guess_scene_bg(text: str, default: str = "street") -> str:
+    t = str(text or "").lower()
+    rules = (
+        ("hospital", ("医院", "病房", "手术", "清创", "断臂", "伤者", "医生", "病床", "心理", "失眠", "停药", "急诊")),
+        ("court", ("法庭", "律师", "仲裁", "监管", "监察", "法律", "赔偿", "安全绳", "警方", "追责", "合规", "听证", "调解", "协议")),
+        ("office", ("实习", "hr", "老板", "加班", "裁员", "大厂", "职场", "面试", "offer", "工位", "部门", "主管", "内推", "工资")),
+        ("campus", ("学校", "大学", "学生", "考研", "论文", "评奖", "诗词", "文学", "老师", "教授", "学术", "礼堂", "校园", "宿舍")),
+        ("screen", ("热搜", "舆论", "视频", "评论区", "网暴", "网友", "记者", "发声明", "热榜", "平台", "ai", "大模型", "算法", "直播")),
+        ("street", ("厂门", "工厂", "街道", "物业", "住户", "小区", "外卖", "街口", "社区", "房租", "装修", "邻里")),
+    )
+    for bg, kws in rules:
+        if any(k in t for k in kws):
+            return bg
+    return default if default in _SCENE_BGS else "street"
+
+
+def _norm_scene_bg(raw_bg, text_hint: str = "", fallback: str = "street") -> str:
+    b = str(raw_bg or "").strip().lower()
+    if b in _SCENE_BGS:
+        return b
+    return _guess_scene_bg(text_hint, default=fallback)
+
+
+def _norm_narrator(raw_nar, bg: str) -> str:
+    n = _clean(raw_nar, 28)
+    return n if len(n) >= 6 else _SCENE_DEFAULT_NARRATOR.get(bg, _SCENE_DEFAULT_NARRATOR["street"])
 
 
 def _clean(value, limit=100) -> str:
@@ -60,7 +99,8 @@ def _parse_json(raw: str):
 
 def _cache_key(title: str) -> str:
     norm = re.sub(r"[\s，。！？、：；“”\"'（）()【】《》\-—·…]+", "", str(title or "")).lower()[:60]
-    return hashlib.md5(norm.encode("utf-8")).hexdigest()[:16] if norm else "default"
+    raw = f"v{_CACHE_VERSION}:{norm}" if norm else f"v{_CACHE_VERSION}:default"
+    return hashlib.md5(raw.encode("utf-8")).hexdigest()[:16]
 
 
 def _load_disk_cache():
@@ -128,9 +168,13 @@ def _norm_choices(raw_choices, fallback_choices) -> list:
 def _fallback_setup(title: str, summary: str = "") -> dict:
     t = _clean(title or "这场热榜争议", 42)
     short_t = t[:16]
+    bg_main = _guess_scene_bg(t + " " + summary, "street")
+    bg_alt = "court" if bg_main != "court" else "office"
     return {
         "topic": t,
         "hook": _clean(summary or f"围绕「{short_t}」，眼前止损与守住规则正撞在同一条窄路上。", 48),
+        "scene_bg": bg_main,
+        "narrator": _SCENE_DEFAULT_NARRATOR[bg_main],
         "stances": [
             {"id": "a", "label": "规则底线不能松", "desc": "一旦开个口子，后面所有人都得一起买单"},
             {"id": "b", "label": "先看具体人的难处", "desc": "抽离现实成本谈正确，往往落不到当事者头上"},
@@ -145,6 +189,8 @@ def _fallback_setup(title: str, summary: str = "") -> dict:
                 "id": "r1",
                 "name": "直接承压的当事方",
                 "tagline": "期限就在明晚，退一步憋屈、硬扛代价立刻落头上",
+                "scene_bg": bg_main,
+                "narrator": _SCENE_DEFAULT_NARRATOR[bg_main],
                 "scene": f"关于「{short_t}」的风波突然烧到你头上。距离必须给出答复只剩 24 小时，身边已有熟人私下提醒你别硬碰硬，可一旦低头，后面再想翻身会更难。",
                 "wenyan": "先扛过明晚这一关，把自己熬垮了谁也不会替你发声。",
                 "zhichi": "今天为图省事签下的让步，三个月后就会变成别人压你的先例。",
@@ -158,6 +204,8 @@ def _fallback_setup(title: str, summary: str = "") -> dict:
                 "id": "r2",
                 "name": "拍板担责的经手方",
                 "tagline": "上面催着息事宁人，下面盯着你给个说法",
+                "scene_bg": bg_alt,
+                "narrator": _SCENE_DEFAULT_NARRATOR[bg_alt],
                 "scene": f"「{short_t}」已经开始在圈子里传开。上级要求你在下班前压住风险别扩大，但真按死板流程办，眼前最无辜的人会最先受损，消息一旦走漏舆论马上反噬。",
                 "wenyan": "流程冷冰冰的，但对面站着的是活生生要过日子的人。",
                 "zhichi": "你今天私下破例放一马，明天所有人都来找你要同样待遇。",
@@ -215,10 +263,13 @@ def _normalize_setup(data: dict, title: str, summary: str) -> dict | None:
         scene = _clean(row.get("scene"), 115)
         if not name or len(scene) < 20:
             continue
+        r_bg = _norm_scene_bg(row.get("scene_bg"), name + " " + scene + " " + title, fb_r["scene_bg"])
         roles.append({
             "id": f"r{idx+1}",
             "name": name,
             "tagline": _clean(row.get("tagline"), 26) or fb_r["tagline"],
+            "scene_bg": r_bg,
+            "narrator": _norm_narrator(row.get("narrator"), r_bg),
             "scene": scene,
             "wenyan": _clean(row.get("wenyan"), 36) or fb_r["wenyan"],
             "zhichi": _clean(row.get("zhichi"), 36) or fb_r["zhichi"],
@@ -227,9 +278,12 @@ def _normalize_setup(data: dict, title: str, summary: str) -> dict | None:
     if len(roles) < 2:
         return None
 
+    top_bg = _norm_scene_bg(data.get("scene_bg"), title + " " + hook, roles[0]["scene_bg"])
     return {
         "topic": _clean(title, 48) or fb["topic"],
         "hook": hook,
+        "scene_bg": top_bg,
+        "narrator": _norm_narrator(data.get("narrator"), top_bg),
         "stances": stances,
         "meters": meters,
         "roles": roles,
@@ -338,6 +392,8 @@ def _fallback_step(state: dict, choice_text: str, is_custom: bool) -> dict:
             "consequence": f"你最后选择了「{short_c}」。风波暂时落听，但这一步留下的现实账单也真实落到了你名下。",
             "deltas": deltas,
             "meters": updated,
+            "scene_bg": "court",
+            "narrator": _SCENE_DEFAULT_NARRATOR["court"],
             "verdict": {
                 "seal": "底线权衡派",
                 "after_shift": f"入局前你倾向「{before}」，真坐进当事位置后，你还是用现实代价换了一次折中。",
@@ -348,6 +404,7 @@ def _fallback_step(state: dict, choice_text: str, is_custom: bool) -> dict:
         }
     next_r = rnd + 1
     updated, deltas = _apply_deltas(meters, {"m1": -12 if rnd == 1 else 8, "m2": 8 if rnd == 1 else -12, "m3": -5})
+    fb_bg = "screen" if next_r == 2 else "court"
     return {
         "done": False,
         "round": next_r,
@@ -358,6 +415,8 @@ def _fallback_step(state: dict, choice_text: str, is_custom: bool) -> dict:
         ),
         "deltas": deltas,
         "meters": updated,
+        "scene_bg": fb_bg,
+        "narrator": _SCENE_DEFAULT_NARRATOR[fb_bg],
         "scene": (
             "消息在群里传开，原本中立的熟人发来语音劝你别把事情闹僵；与此同时，对面的最后通牒提前到了今晚八点。"
             if next_r == 2 else
@@ -442,12 +501,15 @@ def step_sandbox(state: dict, choice_text: str, is_custom: bool = False) -> dict
             open_q = _clean(v.get("open_question"), 34) or fb_v["open_question"]
             if open_q and not open_q.endswith(("？", "?")):
                 open_q += "？"
+            fin_bg = _norm_scene_bg(parsed.get("scene_bg"), consequence + " " + note, "court")
             return {
                 "done": True,
                 "round": 3,
                 "consequence": consequence or _fallback_step(state, clean_choice, is_custom)["consequence"],
                 "deltas": deltas,
                 "meters": updated_meters,
+                "scene_bg": fin_bg,
+                "narrator": _norm_narrator(parsed.get("narrator"), fin_bg),
                 "verdict": {
                     "seal": seal,
                     "after_shift": after_shift,
@@ -461,12 +523,15 @@ def step_sandbox(state: dict, choice_text: str, is_custom: bool = False) -> dict
         scene = _clean(parsed.get("scene"), 115)
         if len(scene) < 18:
             return fb_n
+        turn_bg = _norm_scene_bg(parsed.get("scene_bg"), consequence + " " + scene, fb_n["scene_bg"])
         return {
             "done": False,
             "round": rnd + 1,
             "consequence": consequence or fb_n["consequence"],
             "deltas": deltas,
             "meters": updated_meters,
+            "scene_bg": turn_bg,
+            "narrator": _norm_narrator(parsed.get("narrator"), turn_bg),
             "scene": scene,
             "wenyan": _clean(parsed.get("wenyan"), 36) or fb_n["wenyan"],
             "zhichi": _clean(parsed.get("zhichi"), 36) or fb_n["zhichi"],

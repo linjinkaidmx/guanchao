@@ -87,6 +87,14 @@ FILES = [
     ("../.claude/skills/topic-sandbox/SKILL.md", "/home/ubuntu/guanchao/.claude/skills/topic-sandbox/SKILL.md"),
     ("static/pc/sandbox-stage.css", "static/pc/sandbox-stage.css"),
     ("static/pc/sandbox-stage.js", "static/pc/sandbox-stage.js"),
+    ("static/pc/img/life-puppet.png", "static/pc/img/life-puppet.png"),
+    ("static/pc/img/structure-puppet.png", "static/pc/img/structure-puppet.png"),
+    ("static/pc/img/sandbox/street.jpg", "static/pc/img/sandbox/street.jpg"),
+    ("static/pc/img/sandbox/office.jpg", "static/pc/img/sandbox/office.jpg"),
+    ("static/pc/img/sandbox/court.jpg", "static/pc/img/sandbox/court.jpg"),
+    ("static/pc/img/sandbox/campus.jpg", "static/pc/img/sandbox/campus.jpg"),
+    ("static/pc/img/sandbox/hospital.jpg", "static/pc/img/sandbox/hospital.jpg"),
+    ("static/pc/img/sandbox/screen.jpg", "static/pc/img/sandbox/screen.jpg"),
     ("../.claude/skills/post-talk/SKILL.md", "/home/ubuntu/guanchao/.claude/skills/post-talk/SKILL.md"),
     ("../.claude/skills/comment-coach/SKILL.md", "/home/ubuntu/guanchao/.claude/skills/comment-coach/SKILL.md"),
     ("../.claude/skills/debate-side/SKILL.md", "/home/ubuntu/guanchao/.claude/skills/debate-side/SKILL.md"),
@@ -135,7 +143,7 @@ def main():
         client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         client.connect(HOST, 22, username=USER, password=pwd, timeout=20)
         lines.append("connected")
-        client.exec_command("mkdir -p /home/ubuntu/guanchao/.claude/skills/post-talk /home/ubuntu/guanchao/.claude/skills/comment-coach /home/ubuntu/guanchao/.claude/skills/debate-side /home/ubuntu/guanchao/.claude/skills/debate-judge /home/ubuntu/guanchao/.claude/skills/thinking-lens /home/ubuntu/guanchao/.claude/skills/hot-topic-intent /home/ubuntu/guanchao/.claude/skills/opinion-distill /home/ubuntu/guanchao/.claude/skills/topic-sandbox", timeout=20)[1].read()
+        client.exec_command("mkdir -p /home/ubuntu/guanchao/.claude/skills/post-talk /home/ubuntu/guanchao/.claude/skills/comment-coach /home/ubuntu/guanchao/.claude/skills/debate-side /home/ubuntu/guanchao/.claude/skills/debate-judge /home/ubuntu/guanchao/.claude/skills/thinking-lens /home/ubuntu/guanchao/.claude/skills/hot-topic-intent /home/ubuntu/guanchao/.claude/skills/opinion-distill /home/ubuntu/guanchao/.claude/skills/topic-sandbox /home/ubuntu/guanchao/backend/static/pc/img/sandbox", timeout=20)[1].read()
 
         # 上传前先把线上 py + skill 打包留底（保留最近 5 份），出问题可直接解包回滚
         backup_cmd = (
