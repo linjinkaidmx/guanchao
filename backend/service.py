@@ -37,25 +37,22 @@ def _slot(name: str, default_model: str, default_thinking: str, default_provider
 # agent 会忽略 system 人设，直接按内置身份回答（实测会把刘看山答成“知乎直答”）。
 # 因此回答位换到支持 system 的 fast 模型；agent 不再挂在这个位置。
 COMPANION_SLOT = _slot("COMPANION", "zhida-fast-1p5", "0", "zhihu")
-# 直答额度/限流时兜底到方舟，保证人设和主对话不断线
-COMPANION_FALLBACK_SLOT = _slot("COMPANION_FALLBACK", "doubao-seed-2-1-turbo-260628", "0", "ark")
-COMPANION_PLANNER_SLOT = _slot("COMPANION_PLANNER", "doubao-seed-2-1-turbo-260628", "0", "ark")
-# 结构化辅助位：记忆提炼、画像 JSON、主动推送文案、工具探测等
-# 这些需要稳定的 JSON/列表输出，继续留在方舟，避免直答 Agent 改坏结构化协议。
-COMPANION_AUX_SLOT = _slot("COMPANION_AUX", "doubao-seed-2-1-turbo-260628", "0", "ark")
+# 直答额度/限流时兜底到 DeepSeek，保证人设和主对话不断线
+COMPANION_FALLBACK_SLOT = _slot("COMPANION_FALLBACK", "deepseek-chat", "0", "deepseek")
+COMPANION_PLANNER_SLOT = _slot("COMPANION_PLANNER", "deepseek-chat", "0", "deepseek")
+# 结构化辅助位：记忆提炼、画像 JSON、主动推送文案、工具探测、双席辩论
+COMPANION_AUX_SLOT = _slot("COMPANION_AUX", "deepseek-chat", "0", "deepseek")
 # 故事事实校验/蒸馏位（观潮 P1.4/P4）：deepseek-chat，快且便宜，调用端限时 6~8s，超时按通过处理
-# 修（2026-11-15）：默认 provider 必须是 deepseek——ark 上没有 deepseek-chat 会 404
 STORY_VERIFY_SLOT = {
     "provider": os.getenv("STORY_VERIFY_PROVIDER", "deepseek").strip().lower(),
     "model": os.getenv("STORY_VERIFY_MODEL", "deepseek-chat").strip(),
     "thinking": False,
 }
-# 语音转写位（ASR）：必须用支持音频输入的多模态模型。
-# 实测（2026-10-03）：doubao-seed-evolving 是纯文本模型不吃音频；
-# doubao-seed-2-1-lite-260915 实测 input_audio 转写成功，作为默认。
+# 语音转写位（ASR）：可选独立 Key/BaseURL（支持方舟 input_audio 或 OpenAI/硅基流动 audio.transcriptions）
+ASR_PROVIDER = os.getenv("ASR_PROVIDER", "ark").strip().lower()
 ASR_MODEL = os.getenv("ASR_MODEL", "doubao-seed-2-1-lite-260915").strip()
-# ASR 允许用独立 key（默认复用 ARK_API_KEY）
-ARK_ASR_API_KEY = os.getenv("ARK_ASR_API_KEY", "").strip() or ARK_API_KEY
+ASR_BASE_URL = os.getenv("ASR_BASE_URL", "").strip() or ARK_BASE_URL
+ARK_ASR_API_KEY = os.getenv("ASR_API_KEY", "").strip() or os.getenv("ARK_ASR_API_KEY", "").strip() or ARK_API_KEY
 
 MOCK = os.getenv("MOCK", "").lower() in ("1", "true", "yes") or not (
     ARK_API_KEY or DEEPSEEK_API_KEY or zhihu_llm.available()
@@ -433,18 +430,25 @@ def find_story_online(topic: str, timeout: float = 30) -> dict | None:
 
 
 def transcribe_audio(audio_b64: str, fmt: str = "wav", timeout: float = 45) -> str:
-    """语音转文字：走方舟 OpenAI 兼容协议的 input_audio（多模态模型）。
+    """语音转文字：支持 OpenAI/硅基流动 Whisper 接口（ASR_PROVIDER=openai）或方舟 input_audio。
 
     audio_b64 为原始音频字节的 base64（浏览器端录好并编码）。
     无任何 Key（MOCK）时返回占位文本，方便本地联调。
     """
     if MOCK:
         return "（语音转写示例）我今天看到一条挺有意思的热榜"
-    cache_key = ("ark-asr", ARK_ASR_API_KEY, ARK_BASE_URL, timeout)
+    cache_key = ("asr", ASR_PROVIDER, ARK_ASR_API_KEY, ASR_BASE_URL, timeout)
     if cache_key not in _clients:
         _clients[cache_key] = OpenAI(
-            api_key=ARK_ASR_API_KEY, base_url=ARK_BASE_URL, timeout=timeout, max_retries=0,
+            api_key=ARK_ASR_API_KEY, base_url=ASR_BASE_URL, timeout=timeout, max_retries=0,
         )
+    if ASR_PROVIDER in ("openai", "whisper", "siliconflow"):
+        import base64, io
+        raw_bytes = base64.b64decode(audio_b64)
+        buf = io.BytesIO(raw_bytes)
+        buf.name = f"voice.{fmt or 'wav'}"
+        res = _clients[cache_key].audio.transcriptions.create(model=ASR_MODEL, file=buf)
+        return (getattr(res, "text", None) or "").strip()
     resp = _clients[cache_key].chat.completions.create(
         model=ASR_MODEL,
         messages=[{

@@ -585,7 +585,11 @@ def health():
             "companion_aux": slot_info(service.COMPANION_AUX_SLOT),
             "companion_fallback": slot_info(service.COMPANION_FALLBACK_SLOT),
             "story_verify": slot_info(service.STORY_VERIFY_SLOT),
-            "asr": {"provider": "ark", "model": service.ASR_MODEL, "thinking": False},
+            "asr": {
+                "provider": service.ASR_PROVIDER if service.ARK_ASR_API_KEY else "disabled",
+                "model": service.ASR_MODEL if service.ARK_ASR_API_KEY else "",
+                "thinking": False,
+            },
         },
         "debate_cache": debate_engine.prewarm_status(),
     }
