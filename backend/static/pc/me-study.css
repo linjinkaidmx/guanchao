@@ -413,3 +413,64 @@ html.me-drawer-mode .me-op-t{font-size:14.5px;}
 .zhihu-bind-copy span{display:block;font-size:11.5px;line-height:1.5;color:var(--muted);}
 .zhihu-bind-row .zhihu-btn{flex:0 0 auto;padding:8px 14px;font-size:12px;}
 
+/* ---------- 最近思辨脉络（暖纸书房克制复盘） ---------- */
+.me-traj-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px;}
+.me-traj-loading,.me-traj-empty{font-size:12.5px;line-height:1.7;color:var(--muted);padding:4px 0 2px;}
+.me-traj-headline{
+  font-family:var(--serif);font-size:15px;font-weight:700;line-height:1.58;color:#2A2118;
+  background:var(--surface-soft);border:1px solid var(--line-soft);border-left:3px solid var(--green);
+  border-radius:10px;padding:10px 13px;margin:0 0 11px;
+}
+.me-traj-sum{
+  margin:0 0 12px;font-size:13px;line-height:1.8;color:var(--ink-2);
+}
+.me-traj-tags{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:13px;}
+.me-traj-tag{
+  font-size:11.5px;line-height:1.3;color:var(--green);background:var(--green-soft);
+  border:1px solid rgba(47,86,75,.16);border-radius:999px;padding:3px 10px;font-weight:550;
+}
+.me-traj-list{
+  position:relative;display:flex;flex-direction:column;gap:8px;
+  margin-top:2px;padding-top:11px;border-top:1px solid var(--line-soft);
+}
+.me-traj-item{
+  display:flex;align-items:flex-start;gap:10px;padding:8px 10px;
+  border-radius:11px;background:var(--surface-soft);border:1px solid var(--line-soft);
+  transition:border-color .14s ease,background .14s ease;
+}
+.me-traj-item.is-link{cursor:pointer;}
+.me-traj-item.is-link:hover{border-color:rgba(47,86,75,.34);background:#F3EBDD;}
+.me-traj-dot{
+  width:7px;height:7px;border-radius:999px;background:var(--green);
+  flex:0 0 auto;margin-top:6px;opacity:.82;
+}
+.me-traj-dot.is-debate{background:var(--rust);}
+.me-traj-item-body{flex:1;min-width:0;}
+.me-traj-item-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;}
+.me-traj-item-title{
+  font-size:13px;font-weight:650;color:var(--ink);line-height:1.45;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.me-traj-item-meta{font-size:11px;color:var(--muted);flex:0 0 auto;white-space:nowrap;}
+.me-traj-item-q{
+  margin-top:3px;font-size:12px;line-height:1.55;color:var(--ink-2);
+  display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden;
+}
+.me-traj-next{
+  margin-top:12px;padding-top:10px;border-top:1px dashed var(--line);
+  display:flex;align-items:baseline;gap:8px;font-size:12px;line-height:1.65;
+}
+.me-traj-next-k{
+  font-size:11px;font-weight:650;color:var(--rust);flex:0 0 auto;letter-spacing:.02em;
+}
+.me-traj-next-v{color:var(--ink-2);font-family:var(--serif);}
+
+html.me-drawer-mode .me-traj-headline{font-size:14px;padding:9px 11px;margin-bottom:9px;}
+html.me-drawer-mode .me-traj-sum{font-size:12.5px;line-height:1.72;margin-bottom:10px;}
+html.me-drawer-mode .me-traj-tags{gap:5px;margin-bottom:10px;}
+html.me-drawer-mode .me-traj-tag{font-size:11px;padding:2.5px 9px;}
+html.me-drawer-mode .me-traj-item{padding:7px 9px;}
+html.me-drawer-mode .me-traj-item-title{font-size:12.5px;}
+html.me-drawer-mode .me-traj-item-q{font-size:11.5px;}
+html.me-drawer-mode .me-traj-next{margin-top:10px;padding-top:9px;font-size:11.5px;}
+

@@ -526,6 +526,14 @@
     } catch (e) { return '' }
   }
 
+  function closeParentDrawer() {
+    var pw = parentWin()
+    if (!pw) return false
+    if (pw.PCMeDrawer && pw.PCMeDrawer.close) { pw.PCMeDrawer.close(); return true }
+    if (pw.MMeDrawer && pw.MMeDrawer.close) { pw.MMeDrawer.close(); return true }
+    return false
+  }
+
   function renderOpinions() {
     var card = document.getElementById('opinionArchiveCard')
     if (!card) return
@@ -556,14 +564,142 @@
     if (IS_DRAWER) {
       Array.prototype.forEach.call(card.querySelectorAll('.me-op-item'), function (a) {
         a.addEventListener('click', function (e) {
-          var pw = parentWin()
-          if (pw && pw.PCMeDrawer && pw.PCMeDrawer.close) {
-            e.preventDefault()
-            pw.PCMeDrawer.close()
-          }
+          if (closeParentDrawer()) e.preventDefault()
         })
       })
     }
+  }
+
+  function trajectoryHeader(sub) {
+    return '<div class="me-traj-head"><div><div class="me-sec-title">最近思辨脉络</div>' +
+      '<div class="me-sec-sub">' + esc(sub || '从近期对话、辩论与观点稿里梳理的线索') + '</div></div>' +
+      '<button class="cocoon-refresh" id="trajRefresh" type="button">刷新</button></div>'
+  }
+
+  function trajectoryStatsLine(st) {
+    if (!st) return ''
+    var parts = []
+    if (st.topics) parts.push(st.topics + ' 个议题')
+    if (st.debates) parts.push(st.debates + ' 场双席辩论')
+    if (st.opinions) parts.push(st.opinions + ' 篇成形观点')
+    if (st.turns) parts.push(st.turns + ' 轮追问')
+    return parts.join(' · ')
+  }
+
+  function bindTrajectoryEvents(card, token) {
+    var btn = card.querySelector('#trajRefresh')
+    if (btn) {
+      btn.addEventListener('click', function () {
+        loadTrajectory(token, true)
+      })
+    }
+    Array.prototype.forEach.call(card.querySelectorAll('.me-traj-item[data-sid], .me-traj-item[data-debate]'), function (el) {
+      el.addEventListener('click', function () {
+        var pw = parentWin()
+        var sid = el.getAttribute('data-sid') || ''
+        var deb = el.getAttribute('data-debate') || ''
+        if (pw) {
+          closeParentDrawer()
+          if (deb && pw.TZDebate && pw.TZDebate.start) {
+            pw.TZDebate.start({ title: deb })
+            return
+          }
+          if (sid && pw.TZChat && pw.TZChat.openSession) {
+            pw.TZChat.openSession(sid)
+            return
+          }
+        }
+        var homeHref = window.TZ_HOME || './'
+        if (deb) navTop(homeHref + '?hot_title=' + encodeURIComponent(deb))
+        else navTop(homeHref)
+      })
+    })
+  }
+
+  function loadTrajectory(token, forceRefresh) {
+    var card = document.getElementById('trajectoryCard')
+    if (!card) return
+    card.innerHTML = trajectoryHeader() + '<div class="me-traj-loading">正在梳理你最近的思考脉络…</div>'
+    var ops = loadLocalOpinions().slice(0, 8).map(function (it) {
+      return {
+        topic: (it && it.topic) || '',
+        title: (it && it.title) || '',
+        updated_at: (it && it.updatedAt) || 0
+      }
+    })
+    fetch(API + '/api/companion/trajectory', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        token: token,
+        character: 'default',
+        opinions: ops,
+        refresh: !!forceRefresh
+      })
+    }).then(function (r) { return r.json() }).then(function (d) {
+      if (!d || !d.ok) {
+        card.innerHTML = trajectoryHeader() +
+          '<div class="me-traj-empty">暂时没拉到思考脉络，稍后可点右上角刷新重试。</div>'
+        bindTrajectoryEvents(card, token)
+        return
+      }
+      if (!d.ready) {
+        card.innerHTML = trajectoryHeader() +
+          '<div class="me-traj-empty">聊完一场热榜或双席辩论后，这里会自动记下你最近常追问的张力与思考线索。</div>'
+        bindTrajectoryEvents(card, token)
+        return
+      }
+      var statText = trajectoryStatsLine(d.stats)
+      var html = trajectoryHeader(statText || '近期对话、辩论与观点稿的阶段笔记')
+      if (d.headline) {
+        html += '<div class="me-traj-headline">' + esc(d.headline) + '</div>'
+      }
+      if (d.summary) {
+        html += '<p class="me-traj-sum">' + esc(d.summary) + '</p>'
+      }
+      var tags = Array.isArray(d.focus_tags) ? d.focus_tags : []
+      if (tags.length) {
+        html += '<div class="me-traj-tags">'
+        for (var i = 0; i < tags.length; i++) {
+          html += '<span class="me-traj-tag">' + esc(tags[i]) + '</span>'
+        }
+        html += '</div>'
+      }
+      var tl = Array.isArray(d.timeline) ? d.timeline : []
+      if (tl.length) {
+        html += '<div class="me-traj-list">'
+        for (var j = 0; j < tl.length; j++) {
+          var row = tl[j] || {}
+          var sid = String(row.session_id || '')
+          var isDeb = row.kind === '辩论' || sid.indexOf('debate:') === 0
+          var attr = isDeb
+            ? ' data-debate="' + esc(row.title || '') + '" role="button" tabindex="0"'
+            : (sid ? ' data-sid="' + esc(sid) + '" role="button" tabindex="0"' : '')
+          var clickable = (isDeb || sid) ? ' is-link' : ''
+          html += '<div class="me-traj-item' + clickable + '"' + attr + '>' +
+            '<span class="me-traj-dot' + (isDeb ? ' is-debate' : '') + '" aria-hidden="true"></span>' +
+            '<div class="me-traj-item-body">' +
+              '<div class="me-traj-item-top">' +
+                '<span class="me-traj-item-title">' + esc(row.title || '未命名议题') + '</span>' +
+                '<span class="me-traj-item-meta">' + esc(row.kind || '对话') + (row.date ? ' · ' + esc(row.date) : '') + '</span>' +
+              '</div>' +
+              (row.question ? '<div class="me-traj-item-q">' + esc(row.question) + '</div>' : '') +
+            '</div>' +
+          '</div>'
+        }
+        html += '</div>'
+      }
+      if (d.open_question) {
+        html += '<div class="me-traj-next"><span class="me-traj-next-k">留给下一次</span>' +
+          '<span class="me-traj-next-v">' + esc(d.open_question) + '</span></div>'
+      }
+      card.innerHTML = html
+      bindTrajectoryEvents(card, token)
+    }).catch(function () {
+      card.innerHTML = trajectoryHeader() +
+        '<div class="me-traj-empty">网络不太稳定，稍后再点刷新试试。</div>'
+      bindTrajectoryEvents(card, token)
+    })
   }
 
   function renderLoggedIn(name, token) {
@@ -582,7 +718,7 @@
               '<div class="me-avatar">' + esc(initial) + '</div>' +
               '<div class="me-id-copy">' +
                 '<div class="me-id-row"><span class="me-name">' + esc(displayName) + '</span><span class="me-badge">' + esc(badgeText) + '</span></div>' +
-                '<div class="me-sub">五维信息视角 · 信息食谱 · 思考沉淀</div>' +
+                '<div class="me-sub">五维信息视角 · 思辨脉络 · 信息食谱</div>' +
               '</div>' +
             '</div>' +
             '<button class="me-logout-btn" id="logoutBtn" type="button">退出</button>' +
@@ -598,6 +734,7 @@
         '<div class="me-grid">' +
           '<div class="me-col">' +
             '<section class="cocoon-card" id="cocoonCard"></section>' +
+            '<section class="me-card me-traj-card" id="trajectoryCard"></section>' +
             '<section class="onboard-card" id="onboardCard"></section>' +
             '<section class="me-card" id="opinionArchiveCard"></section>' +
             '<section class="zhihu-card" id="zhihuCard"></section>' +
@@ -611,7 +748,7 @@
             '<div class="me-avatar">' + esc(initial) + '</div>' +
             '<div class="me-id-copy">' +
               '<div class="me-id-row"><span class="me-name">' + esc(displayName) + '</span><span class="me-badge">' + esc(badgeText) + '</span></div>' +
-              '<div class="me-sub">热点背后，各有来处 · 你的五维信息视角与阅读食谱</div>' +
+              '<div class="me-sub">热点背后，各有来处 · 你的五维信息视角与近期思辨脉络</div>' +
             '</div>' +
           '</div>' +
           '<div class="me-hero-right">' +
@@ -629,6 +766,7 @@
             '<section class="me-card" id="opinionArchiveCard"></section>' +
           '</div>' +
           '<div class="me-col">' +
+            '<section class="me-card me-traj-card" id="trajectoryCard"></section>' +
             '<section class="onboard-card" id="onboardCard"></section>' +
             '<section class="zhihu-card" id="zhihuCard"></section>' +
             '<section class="zhihu-card" id="zhihuDataCard" style="display:none"></section>' +
@@ -640,6 +778,7 @@
       toast('已退出'); setTimeout(render, 400)
     })
     renderOpinions()
+    loadTrajectory(token, false)
     loadOnboarding(token)
     loadCocoon(token)
     loadZhihu(token)

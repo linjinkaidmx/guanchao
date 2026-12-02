@@ -69,6 +69,7 @@ from schemas import (
     CompanionSessionCreateRequest,
     CompanionSessionRenameRequest,
     ThoughtArchiveRequest,
+    ThoughtTrajectoryRequest,
     CompanionSessionDeleteRequest,
     LoginRequest,
     ProfileSaveRequest,
@@ -4520,6 +4521,347 @@ def companion_thoughts(req: ThoughtArchiveRequest):
     items = _thought_items(uid, cid, sessions, records, req.limit or 8)
     pending = sum(1 for x in items if x.get("pending"))
     return {"ok": True, "items": items, "pending": pending, "total": len(items)}
+
+
+_TRAJECTORY_CACHE: dict = {}
+_TRAJECTORY_LOCK = threading.Lock()
+_TRAJECTORY_TTL_SEC = 3600
+_TRAJECTORY_MAX_ENTRIES = 200
+_TRAJECTORY_PLACEHOLDER_Q = "这场讨论真正争的是什么？"
+
+
+def _trajectory_date_label(ts) -> str:
+    try:
+        n = int(ts or 0)
+    except Exception:
+        return ""
+    if n <= 0:
+        return ""
+    if n > 10_000_000_000:
+        n = n // 1000
+    try:
+        lt = _t.localtime(n)
+        return f"{lt.tm_mon}月{lt.tm_mday}日"
+    except Exception:
+        return ""
+
+
+def _clean_trajectory_opinions(raw_list) -> list:
+    out = []
+    if not isinstance(raw_list, list):
+        return out
+    seen = set()
+    for row in raw_list[:10]:
+        if not isinstance(row, dict):
+            continue
+        topic = re.sub(r"\s+", " ", str(row.get("topic") or "").strip())[:36]
+        title = re.sub(r"\s+", " ", str(row.get("title") or "").strip())[:48]
+        if not topic and not title:
+            continue
+        key = (topic or title).lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({
+            "topic": topic or "书房观点",
+            "title": title or topic,
+            "updated_at": int(row.get("updated_at") or row.get("updatedAt") or 0),
+        })
+        if len(out) >= 8:
+            break
+    return out
+
+
+def _trajectory_fallback(items: list, opinions: list, total_turns: int, debate_count: int) -> dict:
+    titles = []
+    questions = []
+    for it in items:
+        t = str(it.get("title") or "").strip()
+        if t and t not in ("待整理", "一场辩论") and t not in titles:
+            titles.append(t)
+        q = str(it.get("question") or "").strip()
+        if q and q != _TRAJECTORY_PLACEHOLDER_Q and q not in questions:
+            questions.append(q)
+    for op in opinions:
+        t = str(op.get("topic") or "").strip()
+        if t and t != "书房观点" and t not in titles:
+            titles.append(t)
+
+    if len(titles) >= 2:
+        headline = f"近来常在「{titles[0][:10]}」与「{titles[1][:10]}」里追问代价与边界。"
+    elif len(titles) == 1:
+        headline = f"近来把注意力停在了「{titles[0][:14]}」这条争论上。"
+    else:
+        headline = "你已经开始在书房里留下自己的思辨线索。"
+
+    parts = []
+    if items:
+        seg = f"近期档案里记下了 {len(items)} 个议题"
+        if debate_count:
+            seg += f"（含 {debate_count} 场双席辩论）"
+        if total_turns:
+            seg += f"，累计推进了 {total_turns} 轮追问"
+        parts.append(seg + "。")
+    if opinions:
+        parts.append(f"你已经把其中的思考落成了 {len(opinions)} 篇独立观点稿，开始用自己的话把分歧讲清楚。")
+    elif questions:
+        parts.append(f"最近停下来细想的一个具体问题是：{questions[0][:42]}")
+    else:
+        parts.append("再多聊两场不同立场的议题，这里会逐步勾勒出你最常追问的张力。")
+
+    tags = []
+    for it in items:
+        cand = str(it.get("topic_key") or "").strip()
+        if cand.startswith("pending:") or cand.startswith("debate:"):
+            cand = str(it.get("title") or "").strip()
+        short = re.sub(r"[「」《》“”\"'：:？?！!。，,\s]+", "", cand)
+        if len(short) > 8:
+            short = re.sub(r"[的是否之与和在了]+$", "", short[:7])
+        if len(short) >= 2 and short not in tags:
+            tags.append(short)
+        if len(tags) >= 3:
+            break
+    if len(tags) < 2:
+        for t in titles:
+            short = re.sub(r"[「」《》“”\"'：:？?！!。，,\s]+", "", t)
+            if len(short) > 8:
+                short = re.sub(r"[的是否之与和在了]+$", "", short[:7])
+            if len(short) >= 2 and short not in tags:
+                tags.append(short)
+            if len(tags) >= 3:
+                break
+    if not tags:
+        tags = ["议题拆解", "立场权衡"]
+
+    open_q = questions[0][:28] if questions else (
+        f"如果站到「{titles[0][:10]}」的对面，最先松动的是哪条前提？" if titles else "下一次遇到一边倒的热搜，你会先问哪一句？"
+    )
+    return {
+        "headline": headline[:36],
+        "summary": "".join(parts)[:130],
+        "focus_tags": tags[:3],
+        "open_question": open_q[:32],
+    }
+
+
+def _synthesize_trajectory_llm(items: list, opinions: list, memory_text: str, total_turns: int, debate_count: int) -> dict | None:
+    if service.MOCK:
+        return None
+    digest = {
+        "stats": {
+            "topics": len(items),
+            "debates": debate_count,
+            "opinions": len(opinions),
+            "turns": total_turns,
+        },
+        "recent_thoughts": [
+            {
+                "title": str(x.get("title") or "")[:24],
+                "question": str(x.get("question") or "")[:48],
+                "source": str(x.get("source_label") or "对话")[:12],
+                "turns": int(x.get("turn_count") or 0),
+            }
+            for x in items[:8]
+        ],
+        "opinions": [
+            {"topic": o["topic"][:24], "title": o["title"][:36]}
+            for o in opinions[:6]
+        ],
+    }
+    if memory_text:
+        digest["memory_hint"] = memory_text[:200]
+
+    prompt = (
+        "你是「观潮」书房的阶段笔记整理者。请严格基于下面给出的真实讨论记录与已成稿观点，"
+        "为用户写一段克制、具体、不夸张的「最近思辨脉络」复盘。\n"
+        "硬规则：\n"
+        "1. 只使用输入里出现过的真实议题、追问或观点，严禁编造未聊过的话题。\n"
+        "2. 禁止夸赞、拍马屁、鸡汤或心理诊断（不要说“你很有深度”“你是一个理性的人”）。\n"
+        "3. 语气像纸面书房的安静批注：平实、克制、点出具体张力。\n"
+        "4. 只输出一个合法 JSON 对象，字段必须严格包含：\n"
+        '{"headline":"16~30字的一句话，概括最近反复追问的核心张力",'
+        '"summary":"2句克制复盘（65~115字）：先点出近期关注议题的共性，再点出你在个体代价与规则边界之间的观察切入点",'
+        '"focus_tags":["2~3个简短思辨焦点词，每个3~7字"],'
+        '"open_question":"留给下一次讨论的一句具体追问（不超过28字）"}\n'
+        "输入：\n" + json.dumps(digest, ensure_ascii=False)
+    )
+    try:
+        raw = service.chat_text(
+            [{"role": "user", "content": prompt}],
+            temperature=0.25,
+            slot=service.STORY_VERIFY_SLOT,
+            timeout=16,
+        )
+        raw = (raw or "").strip()
+        raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.I)
+        m = re.search(r"\{[\s\S]*\}", raw)
+        data = json.loads(m.group(0) if m else raw)
+        if not isinstance(data, dict):
+            return None
+        headline = re.sub(r"\s+", " ", str(data.get("headline") or "").strip()).strip("「」\"'")
+        summary = re.sub(r"\s+", " ", str(data.get("summary") or "").strip())
+        open_q = re.sub(r"\s+", " ", str(data.get("open_question") or "").strip()).strip("「」\"'")
+        raw_tags = data.get("focus_tags") if isinstance(data.get("focus_tags"), list) else []
+        tags = []
+        for tg in raw_tags:
+            s = re.sub(r"[#「」《》“”\"'\s]+", "", str(tg or "").strip())[:8]
+            if len(s) >= 2 and s not in tags:
+                tags.append(s)
+            if len(tags) >= 3:
+                break
+        if not headline or not summary:
+            return None
+        return {
+            "headline": headline[:38],
+            "summary": summary[:145],
+            "focus_tags": tags[:3],
+            "open_question": open_q[:34],
+        }
+    except Exception:
+        log.exception("trajectory synthesis failed")
+        return None
+
+
+@app.post("/api/companion/trajectory")
+def companion_trajectory(req: ThoughtTrajectoryRequest):
+    profile = auth.parse_token(req.token) if req.token else None
+    if not profile:
+        return {"ok": False, "error": GUEST_LINE}
+    cid = (req.character or "default").strip()[:40]
+    uid = profile["nickname"]
+    sessions = db.list_companion_sessions(uid, cid, limit=30)
+    records = db.list_thought_records(uid, cid, limit=60)
+    items = _thought_items(uid, cid, sessions, records, limit=12)
+    opinions = _clean_trajectory_opinions(req.opinions)
+
+    debate_count = 0
+    total_turns = 0
+    for it in items:
+        sid = str(it.get("session_id") or "")
+        slabel = str(it.get("source_label") or "")
+        if sid.startswith("debate:") or "辩论" in slabel:
+            debate_count += 1
+        total_turns += max(0, int(it.get("turn_count") or 0))
+
+    timeline = []
+    for it in items[:4]:
+        sid = str(it.get("session_id") or "")
+        slabel = str(it.get("source_label") or "")
+        kind = "辩论" if (sid.startswith("debate:") or "辩论" in slabel) else "对话"
+        q = str(it.get("question") or "").strip()
+        if q == _TRAJECTORY_PLACEHOLDER_Q:
+            q = ""
+        timeline.append({
+            "title": str(it.get("title") or "未命名议题")[:26],
+            "question": q[:44],
+            "kind": kind,
+            "date": _trajectory_date_label(it.get("updated_at")),
+            "session_id": sid,
+            "turn_count": int(it.get("turn_count") or 0),
+        })
+    if len(timeline) < 3 and opinions:
+        used_titles = {x["title"] for x in timeline}
+        for op in opinions:
+            t = op["topic"] if op["topic"] != "书房观点" else op["title"]
+            if t in used_titles:
+                continue
+            used_titles.add(t)
+            timeline.append({
+                "title": t[:26],
+                "question": (op["title"] if op["title"] != t else "")[:44],
+                "kind": "观点",
+                "date": _trajectory_date_label(op.get("updated_at")),
+                "session_id": "",
+                "turn_count": 0,
+            })
+            if len(timeline) >= 4:
+                break
+
+    stats = {
+        "topics": len(items),
+        "debates": debate_count,
+        "opinions": len(opinions),
+        "turns": total_turns,
+    }
+
+    if not items and not opinions:
+        return {
+            "ok": True,
+            "ready": False,
+            "headline": "",
+            "summary": "",
+            "focus_tags": [],
+            "open_question": "",
+            "timeline": [],
+            "stats": stats,
+            "source": "empty",
+            "cached": False,
+        }
+
+    sig = (
+        uid,
+        cid,
+        tuple((str(x.get("title") or ""), str(x.get("question") or ""), int(x.get("turn_count") or 0)) for x in items[:8]),
+        tuple((o["topic"], o["title"]) for o in opinions[:6]),
+    )
+    now = _t.time()
+    if not req.refresh:
+        with _TRAJECTORY_LOCK:
+            hit = _TRAJECTORY_CACHE.get(sig)
+            if hit and now - hit["ts"] < _TRAJECTORY_TTL_SEC:
+                res = dict(hit["data"])
+                res["timeline"] = timeline
+                res["stats"] = stats
+                res["cached"] = True
+                return res
+
+    memory_text = ""
+    try:
+        mem = db.get_companion_memory(uid, cid)
+        if isinstance(mem, dict):
+            memory_text = str(mem.get("summary") or mem.get("memory") or "").strip()
+        elif isinstance(mem, str):
+            memory_text = mem.strip()
+    except Exception:
+        memory_text = ""
+
+    fb = _trajectory_fallback(items, opinions, total_turns, debate_count)
+    llm_res = _synthesize_trajectory_llm(items, opinions, memory_text, total_turns, debate_count)
+    if llm_res:
+        body = {
+            "ok": True,
+            "ready": True,
+            "headline": llm_res["headline"],
+            "summary": llm_res["summary"],
+            "focus_tags": llm_res["focus_tags"] or fb["focus_tags"],
+            "open_question": llm_res["open_question"] or fb["open_question"],
+            "timeline": timeline,
+            "stats": stats,
+            "source": "llm",
+            "cached": False,
+        }
+    else:
+        body = {
+            "ok": True,
+            "ready": True,
+            "headline": fb["headline"],
+            "summary": fb["summary"],
+            "focus_tags": fb["focus_tags"],
+            "open_question": fb["open_question"],
+            "timeline": timeline,
+            "stats": stats,
+            "source": "fallback",
+            "cached": False,
+        }
+
+    with _TRAJECTORY_LOCK:
+        if len(_TRAJECTORY_CACHE) >= _TRAJECTORY_MAX_ENTRIES:
+            oldest = sorted(_TRAJECTORY_CACHE.items(), key=lambda kv: kv[1]["ts"])[:40]
+            for k, _ in oldest:
+                _TRAJECTORY_CACHE.pop(k, None)
+        _TRAJECTORY_CACHE[sig] = {"ts": now, "data": dict(body)}
+
+    return body
 
 
 # ---------------- p20 多会话聊天记录：列表 / 新开 / 重命名 / 删除 ----------------

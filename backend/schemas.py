@@ -298,6 +298,14 @@ class ThoughtArchiveRequest(BaseModel):
     limit: int = 8
 
 
+class ThoughtTrajectoryRequest(BaseModel):
+    """个人书房「最近思辨脉络」：聚合思考档案、辩论收束与已成稿观点，提炼近期思考脉络。"""
+    token: str = ""
+    character: str = "default"
+    opinions: list = []
+    refresh: bool = False
+
+
 class CompanionSessionRenameRequest(BaseModel):
     """p20：重命名聊天记录（≤18 字）。"""
     token: str = ""
