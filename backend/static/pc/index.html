@@ -1,10 +1,10 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<base href="/guanchao/pc/">
 <script>
-window.TZ_BASE='/guanchao';
-window.TZ_HOME='/guanchao/';
+window.TZ_BASE=(location.pathname.indexOf('/guanchao')===0?'/guanchao':'');
+window.TZ_HOME=window.TZ_BASE ? window.TZ_BASE+'/' : '/pc/';
+document.write('<base href="'+(window.TZ_BASE||'')+'/pc/">');
 </script>
 
 <meta charset="UTF-8">
@@ -1129,7 +1129,7 @@ body.embed.pc-me-mode .body{padding-top:18px!important;}
   <script src="onboard.js?v=20261129guangchao1"></script>
   <script src="pc.js?v=20261201gc3"></script>
   <script src="pc-profile.js?v=20261202radar2"></script>
-  <script src="chat.js?v=20261202gc2"></script>
+  <script src="chat.js?v=20261203gc3"></script>
   <script src="debate-stage.js?v=20261202gc1"></script>
   <script src="sandbox-stage.js?v=20261202sb2"></script>
 <script src="pc-opinion.js?v=20261201gc2"></script>

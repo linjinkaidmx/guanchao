@@ -3412,9 +3412,33 @@ def post_talk_turn(payload: dict):
         uid, cid, "assistant", "chat", result.get("reply") or "",
         {"kind": "post_talk_close" if done else "post_talk",
          "post_talk_session_id": sid, "post_id": sess.get("post_id") or 0}, chat_sid)
-    return {"ok": True, "session_id": sid, "reply": result.get("reply") or "",
+    detour_topic = str(result.get("detour_topic") or "").strip()[:18]
+    detour_saved = False
+    if detour_topic:
+        try:
+            dsid = "detour:" + str(sid) + ":" + hashlib.md5(detour_topic.encode("utf-8")).hexdigest()[:6]
+            db.save_thought_record(
+                uid, cid, dsid,
+                topic_key=_thought_guess_topic(detour_topic) or detour_topic[:10],
+                title=detour_topic[:14],
+                question=text[:56],
+                source_title=f"待聊：{detour_topic}",
+                source_label="待聊分流",
+                turn_count=1,
+                material_count=0,
+                msg_count=2,
+                confidence=0.85,
+            )
+            detour_saved = True
+        except Exception:
+            log.warning("save detour thought record failed", exc_info=True)
+    resp = {"ok": True, "session_id": sid, "reply": result.get("reply") or "",
             "done": done, "stage": result.get("stage") or next_state.get("stage") or "close",
             "user_message_id": umid, "assistant_message_id": amid}
+    if detour_saved:
+        resp["detour_topic"] = detour_topic
+        resp["detour_saved"] = True
+    return resp
 
 
 @app.post("/api/post-talk/active")
@@ -3473,6 +3497,7 @@ def opinion_latest(payload: dict):
     if not sess:
         return {"ok": True, "found": False}
     state = sess.get("state") or {}
+    prog = opinion.progress(state)
     return {"ok": True, "found": True,
             "session_id": sess.get("id"),
             "post_id": sess.get("post_id") or 0,
@@ -3480,7 +3505,8 @@ def opinion_latest(payload: dict):
             "stage": sess.get("stage") or "open",
             "status": sess.get("status") or "active",
             "user_turns": int(state.get("user_turns") or sess.get("user_turns") or 0),
-            "enough": opinion.enough(state)}
+            "enough": prog["enough"],
+            "progress": prog}
 
 
 @app.post("/api/opinion/distill")
@@ -3502,8 +3528,9 @@ def opinion_distill(payload: dict):
     if not sess or sess.get("uid") != profile["nickname"]:
         return {"ok": False, "error": "这场对话不在了"}
     state = sess.get("state") or {}
-    if not opinion.enough(state):
-        return {"ok": False, "need_more": True, "error": "再聊两句，观点才立得住"}
+    prog = opinion.progress(state)
+    if not prog["enough"]:
+        return {"ok": False, "need_more": True, "progress": prog, "error": prog["hint"]}
     post = db.get_story_post(int(sess.get("post_id") or 0)) or {}
     title = str(post.get("title") or state.get("post_title") or "")
     try:
@@ -4594,18 +4621,19 @@ def _thought_items(uid: str, cid: str, sessions: list, records: list, limit: int
                 for f in ("session_id", "question", "updated_at", "title", "source_title", "source_label", "pending"):
                     cur[f] = item.get(f)
                 cur["topic_key"] = key
-    # 辩论收束记录与入局沙盘记录不是 companion session，单独从 thought_records 里补进来
+    # 辩论收束、入局沙盘与待聊分流记录不是 companion session，单独从 thought_records 里补进来
     for rec in records:
         sid = str(rec.get("session_id") or "")
-        if (not sid.startswith("debate:") and not sid.startswith("sandbox:")) or sid in sess_map:
+        if (not sid.startswith("debate:") and not sid.startswith("sandbox:") and not sid.startswith("detour:")) or sid in sess_map:
             continue
         item = dict(rec)
         item["pending"] = False
         is_sb = sid.startswith("sandbox:")
-        item["title"] = _thought_clean_title(item.get("title")) or ("一场入局" if is_sb else "一场辩论")
+        is_dt = sid.startswith("detour:")
+        item["title"] = _thought_clean_title(item.get("title")) or ("待聊话题" if is_dt else ("一场入局" if is_sb else "一场辩论"))
         item["repeat_count"] = 1
         item["session_ids"] = [sid]
-        key = ("sandbox:" if is_sb else "debate:") + sid
+        key = sid
         if key not in groups:
             groups[key] = item
     items = list(groups.values())

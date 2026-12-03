@@ -1918,6 +1918,41 @@
     })
   }
 
+  function mountOnboardBanner() {
+    if (document.getElementById('tzObHintBar')) return
+    try { if (sessionStorage.getItem('tz_ob_bar_dismissed') === '1') return } catch (e) {}
+    var host = document.getElementById('messages')
+    if (!host || !host.parentNode) return
+    var bar = document.createElement('div')
+    bar.id = 'tzObHintBar'
+    bar.setAttribute('role', 'region')
+    bar.setAttribute('aria-label', '信息食谱引导')
+    bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 14px 2px;padding:8px 11px;border-radius:12px;background:#F7F0E3;border:1px solid #E3D6C1;font-size:12px;color:#4C4034;'
+    bar.innerHTML =
+      '<span style="min-width:0;line-height:1.45;">30 秒定一下信息食谱，看山更懂你的关注。</span>' +
+      '<span style="display:inline-flex;align-items:center;gap:4px;flex:0 0 auto;">' +
+        '<button type="button" id="tzObHintGo" style="border:0;border-radius:999px;padding:4px 10px;background:#2F564B;color:#FBF7EE;font-size:11.5px;font-weight:650;cursor:pointer;">定一下</button>' +
+        '<button type="button" id="tzObHintX" aria-label="暂不设置" style="border:0;background:transparent;color:#8B7C6A;font-size:15px;line-height:1;padding:2px 4px;cursor:pointer;">×</button>' +
+      '</span>'
+    host.parentNode.insertBefore(bar, host)
+    var go = bar.querySelector('#tzObHintGo')
+    var x = bar.querySelector('#tzObHintX')
+    if (go) go.addEventListener('click', function () {
+      window.TZOnboard.open({
+        token: getToken(),
+        onDone: function () {
+          bar.remove()
+          try { if (window.PCProfile && window.PCProfile.load) window.PCProfile.load(true) } catch (e) {}
+        },
+        onClose: function () {}
+      })
+    })
+    if (x) x.addEventListener('click', function () {
+      bar.remove()
+      try { sessionStorage.setItem('tz_ob_bar_dismissed', '1') } catch (e) {}
+    })
+  }
+
   function maybeOnboarding() {
     if (!window.TZOnboard) return Promise.resolve(false)
     return fetch(API + '/api/profile/onboarding/get', {
@@ -1926,12 +1961,9 @@
     }).then(function (r) { return r.json() }).then(function (d) {
       if (!d || !d.ok) return false
       if (d.has_profile || d.skipped) return false
-      window.TZOnboard.open({
-        token: getToken(),
-        onDone: afterBoot,
-        onClose: afterBoot
-      })
-      return true
+      // 首次进入直入主书房，不强弹全屏问卷遮罩
+      setTimeout(mountOnboardBanner, 300)
+      return false
     }).catch(function () { return false })
   }
 

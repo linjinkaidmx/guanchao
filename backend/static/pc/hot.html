@@ -17,6 +17,13 @@ document.write('<base href="'+(window.TZ_BASE||'')+'/pc/">');
   .pc-side .pc-nav-item.active{background:#e9e6de;}
   .pc-hot-rail .pc-rail-card{margin-top:0;}
   .rank{color:#c75d4d; font-weight:650; font-variant-numeric:tabular-nums;}
+  .hot-sec-bar{grid-column:1 / -1;display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:12px 2px 4px;border-bottom:1px solid rgba(93,72,46,.14);margin-top:6px;}
+  .hot-sec-bar:first-child{margin-top:0;padding-top:2px;}
+  .hot-sec-bar b{font-size:15px;color:#2b231b;letter-spacing:.03em;}
+  .hot-sec-bar span{font-size:12px;color:#857766;}
+  .hot-kind-tag{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:650;margin-right:6px;}
+  .hot-kind-tag.thought{background:rgba(47,86,75,.11);color:#2F564B;}
+  .hot-kind-tag.news{background:rgba(133,104,68,.12);color:#756553;}
 </style>
 </head>
 <body class="pc-hot-mode">
@@ -104,15 +111,28 @@ document.write('<base href="'+(window.TZ_BASE||'')+'/pc/">');
     if(!items.length){
       list.innerHTML='<div class="pc-brief-text">今天没有取到热榜，点右上角刷新试试。</div>';return
     }
-    items.forEach(function(it,i){
-      var card=document.createElement('article');card.className='pc-hot-card'
-      card.innerHTML='<div class="rank">'+esc((it.rank||i+1)<10?'0'+(it.rank||i+1):(it.rank||i+1))+'</div>'+
-        '<div><div class="item-title">'+esc(it.title||'')+'</div>'+
-        '<div class="item-sum">'+esc(it.summary||'')+'</div>'+
-        '<div class="meta"><span class="heat">'+esc(it.heat_text||'')+'</span><span>'+esc(it.meta||(it.summary_kind==='zhihu_excerpt'?'知乎公开摘要':'摘要'))+'</span><span class="go">›</span></div></div>'
-      card.addEventListener('click',function(){go(it)})
-      list.appendChild(card)
-    })
+    var thoughtList=items.filter(function(x){return !!(x&&x.thought)})
+    var newsList=items.filter(function(x){return !(x&&x.thought)})
+    function appendSection(title, sub, arr, isNews){
+      if(!arr.length) return
+      var hdr=document.createElement('div');hdr.className='hot-sec-bar'
+      hdr.innerHTML='<b>'+esc(title)+'</b><span>'+esc(sub)+'</span>'
+      list.appendChild(hdr)
+      arr.forEach(function(it,i){
+        var card=document.createElement('article');card.className='pc-hot-card'
+        var badge=isNews
+          ?'<span class="hot-kind-tag news">资讯</span>'
+          :'<span class="hot-kind-tag thought">思辨</span>'
+        card.innerHTML='<div class="rank">'+esc((i+1)<10?'0'+(i+1):(i+1))+'</div>'+
+          '<div><div class="item-title">'+badge+esc(it.title||'')+'</div>'+
+          '<div class="item-sum">'+esc(it.summary||'')+'</div>'+
+          '<div class="meta"><span class="heat">'+esc(it.heat_text||'')+'</span><span>'+esc(it.meta||(it.summary_kind==='zhihu_excerpt'?'知乎公开摘要':'摘要'))+'</span><span class="go">›</span></div></div>'
+        card.addEventListener('click',function(){go(it)})
+        list.appendChild(card)
+      })
+    }
+    appendSection('思辨热议', '共 '+thoughtList.length+' 条 · 适合拆解分歧与入局推演', thoughtList, false)
+    appendSection('更多实时资讯', '共 '+newsList.length+' 条 · 知乎实时热度补位，标明「资讯」以示区分', newsList, true)
   }
   function load(force){
     document.getElementById('refresh').textContent='刷新中…'

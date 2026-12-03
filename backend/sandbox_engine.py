@@ -291,8 +291,50 @@ def _normalize_setup(data: dict, title: str, summary: str) -> dict | None:
     }
 
 
+def _build_default_state(setup_data: dict) -> dict:
+    roles = setup_data.get("roles") or []
+    stances = setup_data.get("stances") or []
+    r0 = roles[0] if roles else {}
+    s0 = stances[0] if stances else {}
+    return {
+        "topic": setup_data.get("topic") or "",
+        "initial_stance_label": s0.get("label") or "",
+        "role_name": r0.get("name") or "",
+        "role_tagline": r0.get("tagline") or "",
+        "round": 1,
+        "meters": [dict(m) for m in (setup_data.get("meters") or [])],
+        "current_scene": r0.get("scene") or "",
+        "history": [],
+    }
+
+
+def _attach_next_state(res: dict, prev_state: dict, choice_text: str) -> dict:
+    prev = prev_state if isinstance(prev_state, dict) else {}
+    cur_round = max(1, min(3, int(prev.get("round") or 1)))
+    hist = list(prev.get("history") or [])
+    hist.append({
+        "round": cur_round,
+        "scene": _clean(prev.get("current_scene"), 95),
+        "choice": _clean(choice_text, 60),
+        "consequence": _clean(res.get("consequence"), 80),
+    })
+    next_state = {
+        "topic": _clean(prev.get("topic"), 48),
+        "initial_stance_label": _clean(prev.get("initial_stance_label"), 24),
+        "role_name": _clean(prev.get("role_name"), 18),
+        "role_tagline": _clean(prev.get("role_tagline"), 30),
+        "round": int(res.get("round") or (3 if res.get("done") else cur_round + 1)),
+        "meters": [dict(m) for m in (res.get("meters") or prev.get("meters") or [])],
+        "current_scene": _clean(res.get("scene") or prev.get("current_scene"), 115),
+        "history": hist[-6:],
+        "done": bool(res.get("done")),
+    }
+    res["state"] = next_state
+    return res
+
+
 def setup_sandbox(title: str, summary: str = "", url: str = "", force: bool = False) -> dict:
-    """生成或命中缓存的「入局」开局包（含双身份与第 1 回合）。"""
+    """生成或命中缓存的「入局」开局包（含双身份、第 1 回合与可直接推进的 default_state）。"""
     clean_title = _clean(title or "这场热榜争议", 60)
     clean_sum = _clean(summary, 320)
     key = _cache_key(clean_title)
@@ -305,6 +347,7 @@ def setup_sandbox(title: str, summary: str = "", url: str = "", force: bool = Fa
                 res = json.loads(json.dumps(hit["data"], ensure_ascii=False))
                 res["cached"] = True
                 res["url"] = str(url or "")[:240]
+                res["state"] = _build_default_state(res)
                 return res
 
     # single-flight 去重
@@ -323,6 +366,7 @@ def setup_sandbox(title: str, summary: str = "", url: str = "", force: bool = Fa
                 res = json.loads(json.dumps(hit["data"], ensure_ascii=False))
                 res["cached"] = True
                 res["url"] = str(url or "")[:240]
+                res["state"] = _build_default_state(res)
                 return res
 
     result = None
@@ -359,6 +403,7 @@ def setup_sandbox(title: str, summary: str = "", url: str = "", force: bool = Fa
     out = json.loads(json.dumps(result, ensure_ascii=False))
     out["cached"] = False
     out["url"] = str(url or "")[:240]
+    out["state"] = _build_default_state(out)
     return out
 
 
@@ -447,7 +492,7 @@ def step_sandbox(state: dict, choice_text: str, is_custom: bool = False) -> dict
     stage_section = "阶段：verdict" if is_final else "阶段：turn"
 
     if service.MOCK:
-        return _fallback_step(state, clean_choice, is_custom)
+        return _attach_next_state(_fallback_step(state, clean_choice, is_custom), state, clean_choice)
 
     try:
         system = skill_loader.read_skill_slice("topic-sandbox", ("核心叙事纪律", stage_section))
@@ -484,7 +529,7 @@ def step_sandbox(state: dict, choice_text: str, is_custom: bool = False) -> dict
         )
         parsed = _parse_json(raw)
         if not parsed:
-            return _fallback_step(state, clean_choice, is_custom)
+            return _attach_next_state(_fallback_step(state, clean_choice, is_custom), state, clean_choice)
 
         consequence = _clean(parsed.get("consequence"), 80)
         updated_meters, deltas = _apply_deltas(meters, parsed.get("deltas") if isinstance(parsed.get("deltas"), dict) else {})
@@ -502,7 +547,7 @@ def step_sandbox(state: dict, choice_text: str, is_custom: bool = False) -> dict
             if open_q and not open_q.endswith(("？", "?")):
                 open_q += "？"
             fin_bg = _norm_scene_bg(parsed.get("scene_bg"), consequence + " " + note, "court")
-            return {
+            return _attach_next_state({
                 "done": True,
                 "round": 3,
                 "consequence": consequence or _fallback_step(state, clean_choice, is_custom)["consequence"],
@@ -517,14 +562,14 @@ def step_sandbox(state: dict, choice_text: str, is_custom: bool = False) -> dict
                     "open_question": open_q,
                 },
                 "source": "llm",
-            }
+            }, state, clean_choice)
 
         fb_n = _fallback_step(state, clean_choice, is_custom)
         scene = _clean(parsed.get("scene"), 115)
         if len(scene) < 18:
-            return fb_n
+            return _attach_next_state(fb_n, state, clean_choice)
         turn_bg = _norm_scene_bg(parsed.get("scene_bg"), consequence + " " + scene, fb_n["scene_bg"])
-        return {
+        return _attach_next_state({
             "done": False,
             "round": rnd + 1,
             "consequence": consequence or fb_n["consequence"],
@@ -537,10 +582,10 @@ def step_sandbox(state: dict, choice_text: str, is_custom: bool = False) -> dict
             "zhichi": _clean(parsed.get("zhichi"), 36) or fb_n["zhichi"],
             "choices": _norm_choices(parsed.get("choices"), fb_n["choices"]),
             "source": "llm",
-        }
+        }, state, clean_choice)
     except Exception:
         log.exception("sandbox step llm failed at round=%s", rnd)
-        return _fallback_step(state, clean_choice, is_custom)
+        return _attach_next_state(_fallback_step(state, clean_choice, is_custom), state, clean_choice)
 
 
 def cache_stats() -> dict:

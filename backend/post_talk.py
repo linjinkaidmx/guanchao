@@ -24,12 +24,25 @@ STAGES = ("open", "anchor", "stance", "opponent", "logic", "root", "close")
 _STAGE_ORDER = {name: i for i, name in enumerate(STAGES)}
 
 _STOP_RE = re.compile(
-    r"(不想聊|别问了|先到这里|先到这|算了|不聊了|停止|结束吧|够了|可以了|就到这|直接给答案|说结论|别绕了)"
+    r"(不想聊|别问了|先到这里|先到这|算了|不聊了|停止|结束吧|就到这|直接给答案|说结论|别绕了)"
 )
-# 用户在催结论：不是要停，是要一个能落地的答案，直接进 close
+# 用户在催结论：至少聊满 3 轮才允许借此提前收束，避免第 2 轮刚讲现实处境就被掐断
 _ASK_CLOSE_RE = re.compile(
     r"(所以呢|然后呢|那又怎样|那又如何|说人话|讲人话|到底.{0,4}意思|结论呢|结论是什么|有什么用|有啥用|跟我有什么关系)"
 )
+_GENERIC_CLOSE_PATTERNS = (
+    "在原文说到的条件下可用",
+    "出了这个边界，就要重新验证",
+    "如果前提变了，它就要改",
+    "这篇的材料只能把结论推到这一步",
+    "不能单独证明所有人都如此",
+    "而不是先判哪一方好坏",
+)
+
+
+def _is_generic_close(reply: str) -> bool:
+    s = str(reply or "")
+    return any(p in s for p in _GENERIC_CLOSE_PATTERNS)
 _QUESTION_RE = re.compile(r"(求助|想问|有没有人|怎么办|该怎么|该不该|能不能帮我|怎么选|正常吗)")
 _CLAIM_RE = re.compile(
     r"(我认为|我觉得|在我看来|本质上|说到底|说明了|意味着|应该|必须|不应该|不能|"
@@ -517,20 +530,29 @@ def _fallback_answer(state, post):
 def _close_reply(state, text, post):
     state = state if isinstance(state, dict) else {}
     shape = state.get("post_shape") or _classify_post(post)
-    core = _txt(state.get("core_question"), 120) or _core_question(shape)
+    core = _txt(state.get("core_question"), 100) or _core_question(shape)
     core = core.rstrip("。！!") or _core_question(shape)
     if not re.search(r"[？?]", core):
         core += "？"
-    answer = _txt(state.get("answer"), 160) or _fallback_answer(state, post)
-    answer = answer.rstrip("。！？!?")
-    gap = _txt(state.get("argument_gap"), 100)
-    if gap:
-        because = "最不稳的一步是「%s」" % gap
+    title = _txt((post or {}).get("title"), 34)
+    claims = [c for c in (state.get("claims") or []) if _txt(c, 80)]
+    last_claim = _txt(text or (claims[-1] if claims else ""), 44)
+    answer = _txt(state.get("answer"), 140)
+    gap = _txt(state.get("argument_gap"), 80)
+    if answer and not _is_generic_close(answer):
+        body = answer.rstrip("。！？!?")
+    elif last_claim:
+        body = "就你刚才卡住的「%s」来看，%s这条线不能只按字面算，得把举证和现实成本一起算进去" % (
+            last_claim[:26], ("「%s」" % title[:16]) if title else "这件事"
+        )
     else:
-        because = "这篇的材料只能把结论推到这一步"
-    return ("回到开头那个问题：「%s」我的答案是：%s，因为%s。"
-            "这个答案的前提是这篇给出的事实成立；如果前提变了，它就要改。"
-            "还没解决的是：那笔代价最后由谁承担，这篇没有说清。" % (core, answer, because))
+        body = _fallback_answer(state, post).rstrip("。！？!?")
+    tail = (
+        "最容易翻车的一步在于「%s」，这一块原帖没有给出兜底。" % gap
+        if gap else
+        "原帖没有把「%s」背后那笔现实时间与举证成本算清，真落到个人身上时这才是分界线。" % (last_claim[:20] or title[:16] or "这件事")
+    )
+    return "回到开头的问题「%s」我的判断是：%s。%s" % (core, body, tail)
 
 
 def _next_stage(stage):
@@ -576,7 +598,7 @@ def _turn_system(skill, stage, state, allowed):
         '{"reply":"一条消息，160字内，最多一个问句","next_stage":"%s",'
         '"done":false,"state_delta":{"post_shape":"","post_stance":"","comment_stance":"",'
         '"anchor":"","core_question":"","user_position":"","user_view":"","opponent_view":"",'
-        '"argument_gap":"","root":"","answer":""}}\n\n'
+        '"argument_gap":"","root":"","answer":"","detour_topic":""}}\n\n'
         "当前阶段：%s；用户已发言：%s；允许的 next_stage：%s\n"
         "已记录的对话状态：%s\n\n"
         "硬边界：\n"
@@ -590,7 +612,10 @@ def _turn_system(skill, stage, state, allowed):
         "6. 用户说停，立刻 close 并给答案；\n"
         "7. 不追问用户的个人经历，不问「你是自己还是身边也有人」「有没有出处」「看过行业报告吗」；"
         "用户给范围性说法，一句「先按这个算」接住，直接往下推机制和代价；\n"
-        "8. 用户说「所以呢 / 然后呢 / 说人话 / 结论呢」，已经在要结论，不再反问，直接给答案。\n"
+        "8. 遇到用户把话题带向另一类新议题时，禁止反复说「先记着，等会儿绕回来」：改为一次显式分流，"
+        "在 state_delta.detour_topic 填入 4~12 字新题名（系统会自动存入思考档案作为待聊），回复里顺手告知"
+        "「你这段其实已经跨到「xxx」这条新题了，我先记进思考档案作为待聊」，再接回当前帖最紧的一步；"
+        "若上一轮已分流而用户仍坚持聊自己的处境，就直接顺着用户处境算清楚代价，不再硬拉回原帖。\n"
         "%s\n"
         "【产品 Skill】\n"
         % (stage, " | ".join(allowed), stage, (state or {}).get("user_turns") or 0,
@@ -656,20 +681,28 @@ def turn(state, text, post, skill=""):
         state.setdefault("turns", []).append({"role": "assistant", "text": reply})
         return {"reply": reply, "done": True, "stage": "close", "state": state}
 
-    if turns >= MAX_USER_TURNS or (stage != "open" and _ASK_CLOSE_RE.search(text)):
+    if turns >= MAX_USER_TURNS or (turns >= 3 and _ASK_CLOSE_RE.search(text)):
         exec_stage = "close"
         allowed = ("close",)
     else:
         exec_stage = _next_stage(stage)
+        # 至少完成 3 轮真实交锋才允许自然进入 close，避免用户刚抛出真实处境就被第 2 轮掐断
+        if exec_stage == "close" and turns < 3:
+            exec_stage = "root"
         allowed = _allowed_next(exec_stage)
 
     done = exec_stage == "close"
     fallback = _fallback_for_stage(exec_stage, state, text, post)
     close_hint = ""
     if exec_stage == "close":
-        close_hint = ("用户已经在要结论：第一句先给一句能被别人转述的结论，不超过 30 字，带「因为」；"
-                      "再回扣总问题，再说这个答案的前提、以及哪一环还没算进去。"
-                      "不要反问，不要写「先放着」「可以再想想」。\n")
+        recent_claims = "；".join(state.get("claims") or [])[-160:]
+        close_hint = (
+            "本轮为收束轮，请直接给出一份贴着本帖和用户真实处境的带条件判断：\n"
+            "1. 必须锚定用户刚才提过的具体细节/名词（参考用户原话：%s）；\n"
+            "2. 说明该判断在什么前提下成立、以及哪笔具体代价原帖还没替当事人算清；\n"
+            "3. 严禁写「在原文说到的条件下可用」「出了这个边界就要重新验证」「如果前提变了它就要改」"
+            "这类可套在任意帖子上的万能套话；不要反问。\n" % (recent_claims or text[:80])
+        )
 
     prompt = (
         "帖子资料：\n%s\n\n之前的对话：\n%s\n\n用户刚说：%s\n\n"
@@ -678,6 +711,7 @@ def turn(state, text, post, skill=""):
         % (_brief(post, include_views=True), _history_text(state), text, stage, exec_stage, close_hint)
     )
     reply = ""
+    detour_topic = ""
     try:
         raw = service.chat_text(
             [{"role": "system", "content": _turn_system(skill, exec_stage, state, allowed)},
@@ -691,6 +725,10 @@ def turn(state, text, post, skill=""):
             reply = _txt(data.get("reply"), 260)
             delta = data.get("state_delta")
             if isinstance(delta, dict):
+                dt = _txt(delta.get("detour_topic"), 18)
+                if dt and len(dt) >= 3:
+                    detour_topic = dt
+                    state["detour_count"] = int(state.get("detour_count") or 0) + 1
                 for key in ("post_shape", "post_stance", "comment_stance", "anchor",
                             "core_question", "user_position", "user_view", "opponent_view",
                             "argument_gap", "root", "answer"):
@@ -711,23 +749,48 @@ def turn(state, text, post, skill=""):
                     state[key] = value
     except Exception:
         log.exception("post talk turn failed")
+
+    # P0-1 硬校验：收口若退化成可跨帖复用的万能套话，立刻用用户原话锚定重试一次
+    if exec_stage == "close" and (not reply or _is_generic_close(reply)):
+        try:
+            retry_prompt = (
+                "你上一句收口过于泛化，像可套在任意帖子上的模板。请重写一条 150 字以内的收口：\n"
+                "必须直接点出用户刚说的具体词（%s）和本帖「%s」的具体条件与代价，"
+                "不要反问，禁止空泛套话。只输出 JSON：{\"reply\":\"...\"}"
+                % (_txt(text, 80), _txt((post or {}).get("title"), 36))
+            )
+            raw2 = service.chat_text(
+                [{"role": "system", "content": "你是刘看山，只输出合法 JSON。"},
+                 {"role": "user", "content": retry_prompt}],
+                temperature=0.5,
+                slot=getattr(service, "COMPANION_AUX_SLOT", None),
+                timeout=30,
+            )
+            d2 = service.extract_json(raw2 or "") or {}
+            r2 = _txt(d2.get("reply"), 260) if isinstance(d2, dict) else ""
+            if r2 and not _is_generic_close(r2):
+                reply = r2
+        except Exception:
+            log.warning("post talk close retry failed", exc_info=True)
+
     if reply:
         reply, hit_abandon = skill_loader.sanitize_reply(reply)
         if hit_abandon:
             reply = fallback
-    if not reply:
+    if not reply or (exec_stage == "close" and _is_generic_close(reply)):
         reply = fallback
     if exec_stage != "close" and _question_count(reply) > 1:
         reply = _keep_one_question(reply, 260)
         if _question_count(reply) > 1:
             reply = fallback
-    if exec_stage == "close" and not re.search(r"(答案是|我的答案|我的判断|结论是|回到开头|回到.*问题)", reply):
-        reply = _close_reply(state, text, post)
 
     state["stage"] = exec_stage
     done = exec_stage == "close"
     state.setdefault("turns", []).append({"role": "assistant", "text": reply})
-    return {"reply": reply, "done": done, "stage": exec_stage, "state": state}
+    out = {"reply": reply, "done": done, "stage": exec_stage, "state": state}
+    if detour_topic:
+        out["detour_topic"] = detour_topic
+    return out
 
 
 def end(state, post):

@@ -225,14 +225,46 @@ def blank(post_title: str = ""):
             "chars": 0, "source": None, "empty": True}
 
 
-def enough(state) -> bool:
-    """用户说够没有：至少 2 轮、且总发言 120 字以上；点头认可的也算一轮。"""
+def progress(state) -> dict:
+    """透明化返回观点成稿门槛进度（2 轮且累计 120 字）。"""
     lines = user_lines(state)
     adopt = adopted_lines(state)
-    if len(lines) + len(adopt) < 2:
-        return False
-    total = sum(len(t) for _, t in lines) + sum(len(t) for _, t in adopt)
-    return total >= 120
+    turns = len(lines) + len(adopt)
+    chars = sum(len(t) for _, t in lines) + sum(len(t) for _, t in adopt)
+    min_turns = 2
+    min_chars = 120
+    need_turns = max(0, min_turns - turns)
+    need_chars = max(0, min_chars - chars)
+    is_enough = (need_turns == 0 and need_chars == 0)
+    if is_enough:
+        hint = "素材已够，随时可以收成独立观点稿"
+    elif need_turns > 0 and need_chars > 0:
+        hint = "还差 %d 轮发言、约 %d 字具体看法即可成稿（当前 %d/%d 轮，%d/%d 字）" % (
+            need_turns, need_chars, turns, min_turns, chars, min_chars
+        )
+    elif need_turns > 0:
+        hint = "再回应 %d 轮即可成稿（当前 %d/%d 轮，%d/%d 字）" % (
+            need_turns, turns, min_turns, chars, min_chars
+        )
+    else:
+        hint = "再多说约 %d 字具体处境或理由即可成稿（当前 %d/%d 轮，%d/%d 字）" % (
+            need_chars, turns, min_turns, chars, min_chars
+        )
+    return {
+        "turns": turns,
+        "min_turns": min_turns,
+        "chars": chars,
+        "min_chars": min_chars,
+        "need_turns": need_turns,
+        "need_chars": need_chars,
+        "enough": is_enough,
+        "hint": hint,
+    }
+
+
+def enough(state) -> bool:
+    """用户说够没有：至少 2 轮、且总发言 120 字以上；点头认可的也算一轮。"""
+    return bool(progress(state)["enough"])
 
 
 def distill(state, post_title: str = "", post_id: int = 0):

@@ -1,7 +1,10 @@
 ﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<script>window.TZ_BASE=(location.pathname.indexOf('/guanchao')===0?'/guanchao':'');</script>
+<script>
+window.TZ_BASE=(location.pathname.indexOf('/guanchao')===0?'/guanchao':'');
+document.write('<base href="'+(window.TZ_BASE||'')+'/m/">');
+</script>
 
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
@@ -1191,7 +1194,7 @@
   </script>
   <script src="vendor/katex/katex.min.js"></script>
   <script src="onboard.js?v=20261129guangchao1"></script>
-  <script src="chat.js?v=20261202m2"></script>
+  <script src="chat.js?v=20261203m3"></script>
 </body>
 </html>
 

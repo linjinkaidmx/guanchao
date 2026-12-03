@@ -106,8 +106,8 @@
       }
       if (d && d.mock_oauth) {
         card.innerHTML = zhihuHeader(0) +
-          '<div class="zhihu-empty"><div class="zhihu-empty-title">演示授权模式</div>' +
-          '<p>' + esc(d.error || '接入知乎 App Key 后才能读取真实创作。') + '</p></div>'
+          '<div class="zhihu-empty"><div class="zhihu-empty-title">绑定知乎后同步公开创作</div>' +
+          '<p>绑定知乎账号后，你公开发布的回答、文章和想法会在这里同步呈现。</p></div>'
         return
       }
       if (d && d.needs_oauth) {
@@ -792,7 +792,7 @@
       '<div class="tip">登录后，刘看山会记住你的信息食谱、五维信息画像与思考档案。</div>' +
       '<button class="zh-btn" id="zhBtn">使用知乎账号登录</button>' +
       (IS_DRAWER ? '' : '<a class="zh-btn ghost" href="' + esc(homeHref) + '" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">先回书房继续逛</a>') +
-      (mock ? '<p class="zh-note">当前为演示联调模式：未配置赛事 App Key，将走 Mock 授权打通完整登录流程。</p>' : '') +
+      (mock ? '<p class="zh-note">支持演示账号一键体验，登录后可保留你的五维画像、入局签与思考档案。</p>' : '') +
       '<p class="zh-note">登录即表示同意在本应用内读取你的知乎公开基础信息（昵称、头像）用于建立观潮账号。</p>' +
       '</div></div>'
     document.getElementById('zhBtn').addEventListener('click', function () {
