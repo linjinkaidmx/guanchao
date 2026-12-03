@@ -92,14 +92,12 @@
       row.addEventListener('click', function () { openItem(item) })
       listEl.appendChild(row)
     })
-    var more = document.getElementById('hotMore')
-    if (!more) {
-      more = document.createElement('div')
-      more.id = 'hotMore'
-      more.className = 'hot-more'
-      listEl.parentNode.insertBefore(more, listEl.nextSibling)
+    var footHint = document.querySelector('#hotScroll .hot-foot span')
+    if (footHint) {
+      footHint.textContent = '下滑看全部 ' + state.items.length + ' 条 · 点一条开聊'
     }
-    more.textContent = '共 ' + state.items.length + ' 条 · 滚动查看'
+    var oldMore = document.getElementById('hotMore')
+    if (oldMore) oldMore.remove()
   }
 
   function fetchHot(force) {
