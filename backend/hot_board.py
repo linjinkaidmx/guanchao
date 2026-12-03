@@ -89,7 +89,7 @@ def fetch_total(limit: int = 50) -> list[dict]:
             "title": title[:300],
             "url": url[:500],
             "summary": summary[:220],
-            "heat_text": heat_text[:60],
+            "heat_text": "今日热点" if heat_text else "实时资讯",
             "heat_value": _heat_value(heat_text),
             "topic_key": _topic_key(url, title),
             "source": "zhihu_billboard",
