@@ -406,13 +406,34 @@ def zhihu_oauth_status():
 
 # ======================= 手机端 AI 伙伴对话页（独立单页，2026-11-15 重做）=======================
 # 独立于原 Vue 工程，直接伺服 static/m/ 下的单文件页面；显式路由避免被 SPA 深链回退吞掉。
+def _serve_html_with_base(file_path: Path, base_href: str, not_found_msg: str = "page not built"):
+    if not file_path.exists():
+        return Response(not_found_msg, status_code=404)
+    html = file_path.read_text(encoding="utf-8")
+    html = html.replace("<head>", '<head>\n<base href="%s">' % base_href, 1)
+    return Response(
+        content=html,
+        media_type="text/html",
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+    )
+
+
 @app.get("/m")
+def mobile_chat_page_noslash():
+    return _serve_html_with_base(
+        Path(__file__).resolve().parent / "static" / "m" / "index.html",
+        "m/",
+        "mobile page not built",
+    )
+
+
 @app.get("/m/")
 def mobile_chat_page():
-    base = Path(__file__).resolve().parent / "static" / "m" / "index.html"
-    if base.exists():
-        return FileResponse(str(base), media_type="text/html")
-    return Response("mobile page not built", status_code=404)
+    return _serve_html_with_base(
+        Path(__file__).resolve().parent / "static" / "m" / "index.html",
+        "./",
+        "mobile page not built",
+    )
 
 
 # ======================= 统一入口（同一网址，服务端分流手机/电脑）=======================
@@ -433,28 +454,16 @@ def _is_mobile_request(request: Request) -> bool:
 @app.get("/")
 def unified_home(request: Request):
     if _is_mobile_request(request):
-        mobile = Path(__file__).resolve().parent / "static" / "m" / "index.html"
-        if not mobile.exists():
-            return Response("mobile page not built", status_code=404)
-        html = mobile.read_text(encoding="utf-8")
-        prefix = (request.headers.get("x-forwarded-prefix") or "").rstrip("/")
-        if prefix and not prefix.startswith("/"):
-            prefix = ""
-        base_href = (prefix + "/m/") if prefix else "/m/"
-        html = html.replace(
-            "<head>",
-            '<head>\n<base href="%s">' % base_href,
-            1,
+        return _serve_html_with_base(
+            Path(__file__).resolve().parent / "static" / "m" / "index.html",
+            "m/",
+            "mobile page not built",
         )
-        return Response(
-            content=html,
-            media_type="text/html",
-            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
-        )
-    base = Path(__file__).resolve().parent / "static" / "pc" / "index.html"
-    if base.exists():
-        return FileResponse(str(base), media_type="text/html")
-    return Response("desktop page not built", status_code=404)
+    return _serve_html_with_base(
+        Path(__file__).resolve().parent / "static" / "pc" / "index.html",
+        "pc/",
+        "desktop page not built",
+    )
 
 
 @app.get("/view/hot")
@@ -475,12 +484,21 @@ def unified_view_me():
 
 # ======================= 电脑端（桌面三栏，复用同一套 API 与站内阅读器）=======================
 @app.get("/pc")
+def desktop_chat_page_noslash():
+    return _serve_html_with_base(
+        Path(__file__).resolve().parent / "static" / "pc" / "index.html",
+        "pc/",
+        "desktop page not built",
+    )
+
+
 @app.get("/pc/")
 def desktop_chat_page():
-    base = Path(__file__).resolve().parent / "static" / "pc" / "index.html"
-    if base.exists():
-        return FileResponse(str(base), media_type="text/html")
-    return Response("desktop page not built", status_code=404)
+    return _serve_html_with_base(
+        Path(__file__).resolve().parent / "static" / "pc" / "index.html",
+        "./",
+        "desktop page not built",
+    )
 
 
 @app.get("/pc/hot")
