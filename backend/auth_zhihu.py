@@ -23,6 +23,11 @@ import logging
 import urllib.parse
 
 import httpx
+from dotenv import load_dotenv
+
+# 本模块在 main.py 里先于 load_dotenv() 被 import，若不在这里自行加载，
+# 模块级读取会永远拿到空值（表现为 .env 配了 App ID 仍是 mock）。
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
 log = logging.getLogger("zhiyi")
 
